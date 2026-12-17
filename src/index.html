@@ -2,9 +2,9 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Squish</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
   <header>
@@ -13,7 +13,7 @@
       <button class="tab active" data-view="workshop">🎨 Мастерская</button>
       <button class="tab" data-view="touch">✋ Потрогай</button>
     </nav>
-    <span class="version">версия 8</span>
+    <span class="version">версия 9</span>
   </header>
 
   <main id="workshop-view">
@@ -79,6 +79,11 @@
     <div class="toy-side">
       <div id="toy-list" class="toy-list"></div>
       <button id="sound" class="random-button"></button>
+      <div class="toy-collection">
+        <h3>Моя коллекция <span id="toy-count"></span></h3>
+        <div id="toy-gallery" class="toy-gallery"></div>
+        <p id="toy-empty" class="empty">Собери игрушку и нажми «💾 Сохранить в коллекцию»</p>
+      </div>
     </div>
     <div class="touch-stage">
       <div class="stage-main">
@@ -90,8 +95,8 @@
     </div>
   </section>
 
-  <script src="squish.js?v=8"></script>
-  <script src="app.js?v=8"></script>
-  <script src="touch.js?v=8"></script>
+  <script src="squish.js?v=9"></script>
+  <script src="app.js?v=9"></script>
+  <script src="touch.js?v=9"></script>
 </body>
 </html>

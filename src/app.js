@@ -6,7 +6,7 @@ let current = { ...DEFAULT_SQUISH, name: '' };
 const $ = (id) => document.getElementById(id);
 
 // Номер версии игры. При каждом обновлении увеличивай его здесь и в version.json.
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 
 // Проверяем, нет ли новой версии на сайте. Если есть, загружаем её сами.
 async function checkForUpdate() {
@@ -104,7 +104,9 @@ function drawGallery() {
     const pic = document.createElement('div');
     pic.className = 'squish-holder small';
     pic.innerHTML = squishSvg(s);
-    makePressable(pic);
+    pic.title = 'Нажми, чтобы достать и помять';
+    pic.onclick = () => openSquish(s);
+    if (s.id === openedId) card.classList.add('opened');
 
     const name = document.createElement('div');
     name.className = 'card-name';
@@ -129,6 +131,20 @@ function drawGallery() {
     card.append(pic, name, del);
     gallery.appendChild(card);
   }
+}
+
+// Достаём сквиш из коллекции: он появляется большим, и его можно мять.
+let openedId = null;
+function openSquish(s) {
+  const { id, created, ...look } = s;
+  current = { ...DEFAULT_SQUISH, ...look };
+  openedId = id;
+  $('name').value = s.name;
+  drawAllOptions();
+  drawPreview();
+  drawGallery();
+  press($('preview'));
+  setTimeout(() => release($('preview')), 150);
 }
 
 async function save() {
@@ -184,13 +200,15 @@ function showView(view) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === view));
   $('workshop-view').classList.toggle('hidden', view !== 'workshop');
   $('touch-view').classList.toggle('hidden', view !== 'touch');
-  if (view === 'touch') window.Touch.show(); else window.Touch.hide();
+  if (view === 'touch') window.SquishTouch.show(); else window.SquishTouch.hide();
 }
 
 async function start() {
   document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { t.blur(); showView(t.dataset.view); }));
   const loaded = await window.storage.load();
-  data = { version: 1, squishes: [], ...loaded };
+  data = { version: 1, squishes: [], toys: [], ...loaded };
+  if (!Array.isArray(data.toys)) data.toys = [];
+  window.squishApp = { data: () => data, save };
 
   drawAllOptions();
   $('cheeks').onchange = (e) => { current.cheeks = e.target.checked; drawPreview(); };
@@ -200,13 +218,13 @@ async function start() {
 
   // Пробел жмёт сквиш, как клавиша (если не пишешь имя).
   document.addEventListener('keydown', (e) => {
-    if (window.currentView === 'touch') return window.Touch.key(e, true);
+    if (window.currentView === 'touch') return window.SquishTouch.key(e, true);
     if (e.code !== 'Space' || e.target.tagName === 'INPUT') return;
     e.preventDefault();
     if (!e.repeat) press($('preview'));
   });
   document.addEventListener('keyup', (e) => {
-    if (window.currentView === 'touch') return window.Touch.key(e, false);
+    if (window.currentView === 'touch') return window.SquishTouch.key(e, false);
     if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); release($('preview')); }
   });
   $('create').onclick = createSquish;
@@ -215,6 +233,7 @@ async function start() {
 
   drawPreview();
   drawGallery();
+  if (window.SquishTouch) window.SquishTouch.dataReady();
 }
 
 start();

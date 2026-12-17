@@ -934,7 +934,7 @@
       const b = document.createElement('button');
       b.className = 'toy-btn' + (key === currentToy ? ' selected' : '');
       b.textContent = t.label;
-      b.onclick = () => { TOYS[currentToy].toy.up(); currentToy = key; remember(); drawToyList(); drawColors(); drawToyOptions(); };
+      b.onclick = () => { TOYS[currentToy].toy.up(); currentToy = key; openedToyId = null; remember(); drawToyList(); drawColors(); drawToyOptions(); drawToyCollection(); };
       box.appendChild(b);
     }
     $('toy-hint').textContent = TOYS[currentToy].hint;
@@ -991,6 +991,90 @@
       else { toy.down(CX, 300); setTimeout(() => toy.up(), 200); }
     };
     box.appendChild(rnd);
+
+    const keep = document.createElement('button');
+    keep.className = 'big-button';
+    keep.textContent = '💾 Сохранить в коллекцию';
+    keep.onclick = saveToy;
+    box.appendChild(keep);
+  }
+
+  // ---------- Моя коллекция игрушек ----------
+  let openedToyId = null;
+
+  function snapshot() {
+    // Маленькая картинка игрушки для коллекции.
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 140;
+    c.getContext('2d').drawImage(canvas, 130 * dpr, 70 * dpr, 380 * dpr, 345 * dpr, 0, 0, 160, 140);
+    return c.toDataURL('image/png');
+  }
+
+  async function saveToy() {
+    const app = window.squishApp;
+    if (!app) return;
+    const toy = TOYS[currentToy].toy;
+    const item = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      toy: currentToy,
+      color: colors[currentToy] || TOYS[currentToy].color,
+      settings: toy.settings ? { ...toy.settings } : {},
+      thumb: snapshot(),
+      created: new Date().toISOString(),
+    };
+    app.data().toys.push(item);
+    openedToyId = item.id;
+    await app.save();
+    drawToyCollection();
+  }
+
+  function openToy(item) {
+    if (!TOYS[item.toy]) return;
+    TOYS[currentToy].toy.up();
+    currentToy = item.toy;
+    colors[currentToy] = item.color;
+    const toy = TOYS[currentToy].toy;
+    if (toy.load) toy.load(item.settings || {});
+    openedToyId = item.id;
+    remember();
+    drawToyList(); drawColors(); drawToyOptions(); drawToyCollection();
+    if (toy.key) { toy.key({}, true); setTimeout(() => toy.key({}, false), 120); }
+    else { toy.down(CX, 300); setTimeout(() => toy.up(), 200); }
+  }
+
+  function drawToyCollection() {
+    const app = window.squishApp;
+    const list = app ? app.data().toys : [];
+    const box = $('toy-gallery');
+    box.innerHTML = '';
+    $('toy-count').textContent = list.length ? `(${list.length})` : '';
+    $('toy-empty').style.display = list.length ? 'none' : 'block';
+    for (const item of [...list].reverse()) {
+      const card = document.createElement('div');
+      card.className = 'toy-card' + (item.id === openedToyId ? ' opened' : '');
+      card.title = TOYS[item.toy] ? TOYS[item.toy].label : '';
+      const img = document.createElement('img');
+      img.src = item.thumb;
+      img.alt = card.title;
+      img.onclick = () => openToy(item);
+      const del = document.createElement('button');
+      del.className = 'delete';
+      del.textContent = '🗑';
+      del.title = 'Удалить';
+      del.onclick = async () => {
+        if (!del.classList.contains('sure')) {
+          del.classList.add('sure');
+          del.textContent = 'Точно?';
+          setTimeout(() => { del.classList.remove('sure'); del.textContent = '🗑'; }, 2500);
+          return;
+        }
+        app.data().toys = app.data().toys.filter((x) => x.id !== item.id);
+        await app.save();
+        drawToyCollection();
+      };
+      card.append(img, del);
+      box.appendChild(card);
+    }
   }
 
   function drawSound() {
@@ -1049,7 +1133,8 @@
     requestAnimationFrame(frame);
   }
 
-  window.Touch = {
+  window.SquishTouch = {
+    dataReady: drawToyCollection,
     show() {
       if (running) return;
       running = true; last = 0;
@@ -1063,4 +1148,5 @@
   drawColors();
   drawToyOptions();
   drawSound();
+  if (window.squishApp) drawToyCollection(); // если коллекция уже загрузилась
 })();

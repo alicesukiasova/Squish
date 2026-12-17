@@ -224,3 +224,20 @@ main {
 .toy-option-title { font-weight: 700; font-size: 15px; }
 .option.small { padding: 4px 10px; font-size: 13px; }
 .option.small.swatch { width: 28px; height: 28px; padding: 0; }
+
+/* Коллекция игрушек и открытый сквиш */
+.card.opened, .toy-card.opened { box-shadow: 0 0 0 3px #e57fa8; }
+.card .squish-holder.small { cursor: pointer; }
+.toy-side { min-height: 0; }
+.toy-collection { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; border-radius: 16px; padding: 10px; }
+.toy-collection h3 { margin: 0 0 8px; font-size: 16px; }
+.toy-collection .empty { margin-top: 10px; font-size: 13px; }
+.toy-gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; overflow-y: auto; min-height: 0; }
+.toy-card { position: relative; background: #fff8fc; border-radius: 12px; }
+.toy-card img { width: 100%; display: block; cursor: pointer; border-radius: 12px; }
+.toy-card:hover .delete, .toy-card .delete.sure { opacity: 1; }
+.toy-options .big-button { margin-top: 0; }
+.toy-btn { padding: 8px 12px; font-size: 15px; border-radius: 12px; }
+.toy-list { gap: 6px; }
+.toy-side { gap: 10px; }
+.toy-side > .random-button { padding: 6px 12px; font-size: 14px; margin-top: 0; }
