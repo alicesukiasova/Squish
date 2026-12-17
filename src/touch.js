@@ -140,172 +140,6 @@
     }
   }
 
-  // ---------- Мягкая игрушка: таба, масло, смашер ----------
-  function softToy(o) {
-    const s = { sx: sp(1), sy: sp(1), pressed: false, dents: [], active: null };
-    const toBase = (x, y) => [CX + (x - CX) / s.sx.x, BOTTOM + (y - BOTTOM) / s.sy.x];
-    function newDent(x, y) {
-      s.active = { x, y, r: o.dentR, depth: 0, held: true };
-      s.dents.push(s.active);
-      if (s.dents.length > 60) s.dents.shift();
-    }
-    return {
-      down(x, y) {
-        const [bx, by] = toBase(x, y);
-        if (!inPath(o.path, bx, by)) return;
-        s.pressed = true;
-        newDent(bx, by);
-        o.sound();
-      },
-      move(x, y) {
-        if (!s.pressed) return;
-        const [bx, by] = toBase(x, y);
-        if (!inPath(o.path, bx, by)) { if (s.active) s.active.held = false; s.active = null; return; }
-        if (!s.active || Math.hypot(bx - s.active.x, by - s.active.y) > o.dentR * 0.35) {
-          if (s.active) s.active.held = false;
-          newDent(bx, by);
-        }
-      },
-      up() {
-        if (!s.pressed) return;
-        s.pressed = false;
-        if (s.active) s.active.held = false;
-        s.active = null;
-        if (o.soundUp) o.soundUp();
-      },
-      step() {
-        spring(s.sx, s.pressed ? o.squash[0] : 1, o.k, o.damp);
-        spring(s.sy, s.pressed ? o.squash[1] : 1, o.k, o.damp);
-      },
-      update(dt) { updateDents(s.dents, dt, o.recover); },
-      draw(col) {
-        if (o.under) o.under(col);
-        shadow(o.shadowW, s.sx.x);
-        ctx.save();
-        ctx.translate(CX, BOTTOM); ctx.scale(s.sx.x, s.sy.x); ctx.translate(-CX, -BOTTOM);
-        ctx.fillStyle = vertGrad(o.top, BOTTOM, col);
-        ctx.fill(o.path);
-        ctx.save();
-        ctx.clip(o.path);
-        if (o.inside) o.inside(col);
-        drawDents(s.dents, o.gloss, col.dark, o.deep || 1);
-        ctx.restore();
-        ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = col.dark;
-        ctx.stroke(o.path);
-        ctx.restore();
-      },
-    };
-  }
-
-  // Таба: большой мягкий кубик-моти. Пружинит и быстро поднимается.
-  const tabaPath = rrPath(170, 150, 300, 250, 85);
-  const taba = softToy({
-    path: tabaPath, top: 150, shadowW: 150,
-    squash: [1.09, 0.84], k: 0.14, damp: 0.75, recover: 1.6, dentR: 62, gloss: 0.25,
-    sound: SOUND.puff,
-    inside() {
-      softBlob(265, 195, 80, 26, 'rgba(255,255,255,.6)', 12);
-      softBlob(320, 405, 190, 45, 'rgba(90,40,70,.13)', 14);
-    },
-  });
-
-  // Масло: очень мягкий таба-кубик. Продавливается глубоко и поднимается медленно-медленно.
-  const butterPath = rrPath(165, 160, 310, 240, 70);
-  const butter = softToy({
-    path: butterPath, top: 160, shadowW: 160,
-    squash: [1.12, 0.74], k: 0.012, damp: 0.82, recover: 6, dentR: 72, gloss: 0.6, deep: 1.7,
-    sound: SOUND.squish,
-    inside(col) {
-      softBlob(270, 200, 85, 24, 'rgba(255,255,255,.75)', 12);
-      softBlob(400, 330, 22, 34, 'rgba(255,255,255,.35)', 10);
-      softBlob(320, 405, 190, 45, rgba(col.dark, 0.22), 14);
-    },
-  });
-
-  // Смашер: мягкий купол. Его можно расплющить в лепёшку, а потом он медленно встаёт.
-  const smasherPath = new Path2D('M160 400 C 150 255, 240 168, 320 168 C 400 168, 490 255, 480 400 Q 320 418 160 400 Z');
-  const glitter = Array.from({ length: 26 }, (_, i) => [200 + ((i * 97) % 240), 200 + ((i * 61) % 190), 2 + (i % 3)]);
-  const smasher = softToy({
-    path: smasherPath, top: 168, shadowW: 165,
-    squash: [1.42, 0.5], k: 0.028, damp: 0.88, recover: 2.6, dentR: 75, gloss: 0.4,
-    sound: SOUND.smash,
-    inside() {
-      ctx.fillStyle = 'rgba(255,255,255,.75)';
-      for (const [x, y, r] of glitter) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
-      softBlob(255, 230, 45, 24, 'rgba(255,255,255,.7)', 8);
-    },
-  });
-
-  // ---------- Таба-лапка: у каждой подушечки свой «пум» ----------
-  function pawToy() {
-    const toes = [[185, 190, 52], [268, 132, 56], [372, 132, 56], [455, 190, 52]];
-    const base = new Path2D();
-    base.addPath(ellipsePath(320, 300, 155, 100));
-    for (const [x, y, r] of toes) base.addPath(ellipsePath(x, y, r, r));
-    const beans = toes.map(([x, y]) => ({ cx: x, cy: y + 4, path: ellipsePath(x, y + 4, 29, 32) }));
-    beans.push({ cx: 320, cy: 315, path: new Path2D('M246 330 C 236 268, 292 258, 320 274 C 348 258, 404 268, 394 330 C 388 372, 252 372, 246 330 Z') });
-    for (const b of beans) Object.assign(b, { sx: sp(1), sy: sp(1), pressed: false, dents: [] });
-    const baseDents = [];
-    let pressedBean = null, basePressed = null;
-
-    return {
-      down(x, y) {
-        for (const b of beans) {
-          if (inPath(b.path, x, y)) {
-            pressedBean = b; b.pressed = true;
-            b.dents.push({ x, y, r: 26, depth: 0, held: true });
-            SOUND.pop();
-            return;
-          }
-        }
-        if (inPath(base, x, y)) {
-          basePressed = { x, y, r: 50, depth: 0, held: true };
-          baseDents.push(basePressed);
-          SOUND.puff();
-        }
-      },
-      move() {},
-      up() {
-        if (pressedBean) { pressedBean.pressed = false; pressedBean.dents.forEach((d) => (d.held = false)); pressedBean = null; }
-        if (basePressed) { basePressed.held = false; basePressed = null; }
-      },
-      step() {
-        for (const b of beans) {
-          spring(b.sx, b.pressed ? 1.16 : 1, 0.2, 0.7);
-          spring(b.sy, b.pressed ? 0.8 : 1, 0.2, 0.7);
-        }
-      },
-      update(dt) {
-        updateDents(baseDents, dt, 1.5);
-        for (const b of beans) updateDents(b.dents, dt, 1);
-      },
-      draw(col) {
-        shadow(170);
-        ctx.lineWidth = 8; ctx.strokeStyle = col.dark; ctx.lineJoin = 'round';
-        ctx.stroke(base);
-        ctx.fillStyle = vertGrad(76, BOTTOM, col, 0.5);
-        ctx.fill(base);
-        ctx.save(); ctx.clip(base); drawDents(baseDents, 0.25, col.dark); ctx.restore();
-        for (const b of beans) {
-          ctx.save();
-          ctx.translate(b.cx, b.cy); ctx.scale(b.sx.x, b.sy.x); ctx.translate(-b.cx, -b.cy);
-          const g = ctx.createLinearGradient(0, b.cy - 40, 0, b.cy + 40);
-          g.addColorStop(0, '#ffc4da'); g.addColorStop(1, '#ff8fb5');
-          ctx.fillStyle = g;
-          ctx.fill(b.path);
-          ctx.save(); ctx.clip(b.path);
-          softBlob(b.cx - 8, b.cy - 14, 12, 7, 'rgba(255,255,255,.75)', 3);
-          drawDents(b.dents, 0.4, '#e66f9a');
-          ctx.restore();
-          ctx.lineWidth = 3; ctx.strokeStyle = '#e66f9a';
-          ctx.stroke(b.path);
-          ctx.restore();
-        }
-      },
-    };
-  }
-
-  // ---------- Водяной: мягкий прозрачный сквиш с водичкой. Собери свой! ----------
   // Формы нарисованы в квадрате 200×200, потом растягиваются.
   const CLICKER_SHAPES = {
     square: { label: 'Квадрат',   d: 'M34 10 H166 Q190 10 190 34 V166 Q190 190 166 190 H34 Q10 190 10 166 V34 Q10 10 34 10 Z' },
@@ -326,6 +160,323 @@
       return d + 'Z'; })() },
   };
 
+  // ---------- Мягкие игрушки: таба, масло, смашер. У каждой можно выбрать всё! ----------
+  const SOFT_PATTERNS = {
+    none:      { label: 'Без узора' },
+    glitter:   { label: 'Блёстки' },
+    stars:     { label: 'Звёздочки' },
+    hearts:    { label: 'Сердечки' },
+    polka:     { label: 'Горошек' },
+    stripes:   { label: 'Полоски' },
+    sprinkles: { label: 'Посыпка' },
+  };
+  const SOFTNESS = {
+    normal: { label: 'Обычный' },
+    soft:   { label: 'Очень мягкий' },
+    bouncy: { label: 'Упругий' },
+  };
+  const SHINES = {
+    normal: { label: 'Обычный' },
+    matte:  { label: 'Матовый' },
+    glossy: { label: 'Блестящий' },
+    pearl:  { label: 'Перламутровый' },
+  };
+
+  function shapeIn(d, box) {
+    const p = new Path2D();
+    p.addPath(new Path2D(d), new DOMMatrix().translate(box.x, box.y).scale(box.w / 200, box.h / 200));
+    return p;
+  }
+
+  function drawPattern(kind, box) {
+    if (kind === 'none') return;
+    const { x, y, w, h } = box;
+    ctx.save();
+    if (kind === 'stripes') {
+      ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 14;
+      for (let i = -h; i < w; i += 40) { ctx.beginPath(); ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y); ctx.stroke(); }
+      ctx.restore();
+      return;
+    }
+    let n = 7, row = 0;
+    for (let yy = y + 14; yy < y + h; yy += 32, row++) {
+      for (let xx = x + 14 + (row % 2) * 16; xx < x + w; xx += 32) {
+        n = (n * 37 + 11) % 101;
+        const c = BRIGHT[n % BRIGHT.length], jx = (n % 7) - 3, jy = (n % 5) - 2;
+        switch (kind) {
+          case 'glitter':
+            ctx.fillStyle = n % 3 ? 'rgba(255,255,255,.85)' : c;
+            ctx.beginPath(); ctx.arc(xx + jx * 3, yy + jy * 3, 1.8 + (n % 3), 0, Math.PI * 2); ctx.fill(); break;
+          case 'stars':  drawStar(xx + jx, yy + jy, 8, n, 'rgba(255,255,255,.85)'); break;
+          case 'hearts': drawHeart(xx + jx, yy + jy, 7, 0, 'rgba(255,255,255,.8)'); break;
+          case 'polka':
+            ctx.fillStyle = 'rgba(255,255,255,.6)';
+            ctx.beginPath(); ctx.arc(xx, yy, 7, 0, Math.PI * 2); ctx.fill(); break;
+          case 'sprinkles':
+            ctx.save(); ctx.translate(xx + jx * 2, yy + jy * 2); ctx.rotate(n);
+            ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(5, 0); ctx.stroke(); ctx.restore(); break;
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function softToy(o) {
+    const settings = { shape: 'base', pattern: o.pattern || 'none', soft: 'normal', shine: 'normal' };
+    const s = { sx: sp(1), sy: sp(1), pressed: false, dents: [], active: null };
+    const BOX = { x: 180, y: 160, w: 280, h: 240 };
+    let path = o.path, box = o.box;
+    function rebuild() {
+      if (settings.shape === 'base') { path = o.path; box = o.box; }
+      else { box = BOX; path = shapeIn(CLICKER_SHAPES[settings.shape].d, BOX); }
+    }
+    function phys() {
+      const p = { squash: [...o.squash], k: o.k, damp: o.damp, recover: o.recover };
+      if (settings.soft === 'soft') {
+        p.squash = [1 + (p.squash[0] - 1) * 1.5, 1 - (1 - p.squash[1]) * 1.4];
+        p.k *= 0.6; p.recover *= 1.7;
+      } else if (settings.soft === 'bouncy') {
+        p.squash = [1 + (p.squash[0] - 1) * 0.6, 1 - (1 - p.squash[1]) * 0.6];
+        p.k = Math.min(0.3, p.k * 2.5); p.damp = 0.72; p.recover *= 0.5;
+      }
+      return p;
+    }
+    const toBase = (x, y) => [CX + (x - CX) / s.sx.x, BOTTOM + (y - BOTTOM) / s.sy.x];
+    function newDent(x, y) {
+      s.active = { x, y, r: o.dentR, depth: 0, held: true };
+      s.dents.push(s.active);
+      if (s.dents.length > 60) s.dents.shift();
+    }
+    return {
+      settings,
+      options: {
+        shape:   { label: 'Форма',    list: { base: { label: o.baseLabel }, ...CLICKER_SHAPES } },
+        pattern: { label: 'Узор',     list: SOFT_PATTERNS },
+        soft:    { label: 'Мягкость', list: SOFTNESS },
+        shine:   { label: 'Блеск',    list: SHINES },
+      },
+      setOption(key, value) { settings[key] = value; if (key === 'shape') { rebuild(); s.dents.length = 0; } },
+      load(saved) {
+        for (const [k, g] of Object.entries(this.options)) if (saved[k] in g.list) settings[k] = saved[k];
+        rebuild();
+      },
+      down(x, y) {
+        const [bx, by] = toBase(x, y);
+        if (!inPath(path, bx, by)) return;
+        s.pressed = true;
+        newDent(bx, by);
+        o.sound();
+      },
+      move(x, y) {
+        if (!s.pressed) return;
+        const [bx, by] = toBase(x, y);
+        if (!inPath(path, bx, by)) { if (s.active) s.active.held = false; s.active = null; return; }
+        if (!s.active || Math.hypot(bx - s.active.x, by - s.active.y) > o.dentR * 0.35) {
+          if (s.active) s.active.held = false;
+          newDent(bx, by);
+        }
+      },
+      up() {
+        if (!s.pressed) return;
+        s.pressed = false;
+        if (s.active) s.active.held = false;
+        s.active = null;
+      },
+      step() {
+        const p = phys();
+        spring(s.sx, s.pressed ? p.squash[0] : 1, p.k, p.damp);
+        spring(s.sy, s.pressed ? p.squash[1] : 1, p.k, p.damp);
+      },
+      update(dt) { updateDents(s.dents, dt, phys().recover); },
+      draw(col) {
+        shadow(box.w * 0.52, s.sx.x);
+        ctx.save();
+        ctx.translate(CX, BOTTOM); ctx.scale(s.sx.x, s.sy.x); ctx.translate(-CX, -BOTTOM);
+        ctx.fillStyle = vertGrad(box.y, box.y + box.h, col, settings.shine === 'matte' ? 0.25 : 0.45);
+        ctx.fill(path);
+        ctx.save();
+        ctx.clip(path);
+        if (settings.shine === 'pearl') {
+          const g = ctx.createLinearGradient(box.x, box.y, box.x + box.w, box.y + box.h);
+          ['#ffd6f0', '#d6ecff', '#fff6c9', '#e6d6ff'].forEach((c, i) => g.addColorStop(i / 3, rgba(c, 0.45)));
+          ctx.fillStyle = g;
+          ctx.fillRect(box.x - 20, box.y - 20, box.w + 40, box.h + 40);
+        }
+        drawPattern(settings.pattern, box);
+        softBlob(CX, box.y + box.h, box.w * 0.62, box.h * 0.18, rgba(col.dark, settings.shine === 'matte' ? 0.12 : 0.2), 14);
+        if (settings.shine !== 'matte') {
+          const a = settings.shine === 'glossy' ? 0.9 : 0.6;
+          softBlob(box.x + box.w * 0.33, box.y + box.h * 0.17, box.w * 0.27, box.h * 0.09, `rgba(255,255,255,${a})`, 12);
+          if (settings.shine === 'glossy') {
+            softBlob(box.x + box.w * 0.25, box.y + box.h * 0.17, box.w * 0.08, box.h * 0.04, 'rgba(255,255,255,1)', 2);
+            softBlob(box.x + box.w * 0.8, box.y + box.h * 0.6, box.w * 0.05, box.h * 0.12, 'rgba(255,255,255,.55)', 6);
+          }
+        }
+        const gloss = settings.shine === 'matte' ? 0.1 : settings.shine === 'glossy' ? o.gloss + 0.3 : o.gloss;
+        drawDents(s.dents, gloss, col.dark, o.deep || 1);
+        ctx.restore();
+        ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = col.dark;
+        ctx.stroke(path);
+        ctx.restore();
+      },
+    };
+  }
+
+  // Таба: большой мягкий кубик-моти. Пружинит и быстро поднимается.
+  const taba = softToy({
+    baseLabel: 'Кубик', path: rrPath(170, 150, 300, 250, 85), box: { x: 170, y: 150, w: 300, h: 250 },
+    squash: [1.09, 0.84], k: 0.14, damp: 0.75, recover: 1.6, dentR: 62, gloss: 0.25,
+    sound: SOUND.puff,
+  });
+
+  // Масло: очень мягкий таба-кубик. Продавливается глубоко и поднимается медленно-медленно.
+  const butter = softToy({
+    baseLabel: 'Кубик', path: rrPath(165, 160, 310, 240, 70), box: { x: 165, y: 160, w: 310, h: 240 },
+    squash: [1.12, 0.74], k: 0.012, damp: 0.82, recover: 6, dentR: 72, gloss: 0.6, deep: 1.7,
+    sound: SOUND.squish,
+  });
+
+  // Смашер: мягкий купол. Его можно расплющить в лепёшку, а потом он медленно встаёт.
+  const smasher = softToy({
+    baseLabel: 'Купол', pattern: 'glitter',
+    path: new Path2D('M160 400 C 150 255, 240 168, 320 168 C 400 168, 490 255, 480 400 Q 320 418 160 400 Z'),
+    box: { x: 160, y: 168, w: 320, h: 232 },
+    squash: [1.42, 0.5], k: 0.028, damp: 0.88, recover: 2.6, dentR: 75, gloss: 0.4,
+    sound: SOUND.smash,
+  });
+
+  // ---------- Таба-лапка: у каждой подушечки свой «пум» ----------
+  const PAW_TYPES = {
+    cat:  { label: 'Котик',
+            body: [320, 300, 155, 100], toes: [[185, 190, 52], [268, 132, 56], [372, 132, 56], [455, 190, 52]],
+            main: 'M246 330 C 236 268, 292 258, 320 274 C 348 258, 404 268, 394 330 C 388 372, 252 372, 246 330 Z' },
+    bear: { label: 'Мишка',
+            body: [320, 305, 165, 98], toes: [[168, 218, 40], [226, 150, 42], [320, 124, 44], [414, 150, 42], [472, 218, 40]],
+            main: 'M232 320 C 232 270, 408 270, 408 320 C 408 368, 232 368, 232 320 Z' },
+    dog:  { label: 'Собачка',
+            body: [320, 305, 150, 98], toes: [[178, 200, 48], [262, 126, 52], [378, 126, 52], [462, 200, 48]],
+            main: 'M320 262 C 380 262, 410 330, 390 355 C 370 375, 270 375, 250 355 C 230 330, 260 262, 320 262 Z' },
+    bunny:{ label: 'Зайчик',
+            body: [320, 312, 120, 92], toes: [[230, 196, 44], [290, 138, 46], [350, 138, 46], [410, 196, 44]],
+            main: 'M268 322 C 268 284, 372 284, 372 322 C 372 362, 268 362, 268 322 Z' },
+  };
+  const BEAN_SHAPES = {
+    round: { label: 'Круглые' },
+    heart: { label: 'Сердечки' },
+    star:  { label: 'Звёздочки' },
+  };
+  const BEAN_COLORS = {
+    pink:  { label: 'Розовые',    c: ['#ffc4da', '#ff8fb5', '#e66f9a'] },
+    lilac: { label: 'Сиреневые',  c: ['#e3d1ff', '#b99cff', '#9a7ae0'] },
+    blue:  { label: 'Голубые',    c: ['#cfe8ff', '#8fc4ff', '#5a9ae0'] },
+    mint:  { label: 'Мятные',     c: ['#cff5e3', '#86e0b8', '#4fb88a'] },
+    peach: { label: 'Персиковые', c: ['#ffe0c9', '#ffb68a', '#e08a5a'] },
+    choco: { label: 'Шоколадные', c: ['#d9b8a0', '#a87a5a', '#7a5238'] },
+    dark:  { label: 'Тёмные',     c: ['#8a8095', '#5a5262', '#3a3442'] },
+  };
+  for (const v of Object.values(BEAN_COLORS)) v.sw = `linear-gradient(${v.c[0]}, ${v.c[1]})`;
+
+  function pawToy() {
+    const settings = { paw: 'cat', beans: 'round', beanColor: 'pink', soft: 'normal' };
+    let base, beans, top;
+    const baseDents = [];
+    let pressedBean = null, basePressed = null;
+
+    function rebuild() {
+      const t = PAW_TYPES[settings.paw];
+      base = new Path2D();
+      base.addPath(ellipsePath(...t.body));
+      for (const [x, y, r] of t.toes) base.addPath(ellipsePath(x, y, r, r));
+      top = Math.min(...t.toes.map(([, y, r]) => y - r));
+      const beanPath = (x, y, r) =>
+        settings.beans === 'heart' ? new Path2D(heartPath(x, y, r * 0.55))
+        : settings.beans === 'star' ? new Path2D(starPath(x, y, r * 0.66, r * 0.36, 5))
+        : ellipsePath(x, y, r * 0.56, r * 0.62);
+      beans = t.toes.map(([x, y, r]) => ({ cx: x, cy: y + 4, r, path: beanPath(x, y + 4, r) }));
+      const my = t.body[1] + 18;
+      beans.push({ cx: CX, cy: my, r: 70,
+        path: settings.beans === 'round' ? new Path2D(t.main) : beanPath(CX, my, 92) });
+      for (const b of beans) Object.assign(b, { sx: sp(1), sy: sp(1), pressed: false, dents: [] });
+      baseDents.length = 0;
+    }
+    rebuild();
+
+    const amount = () => (settings.soft === 'soft' ? 1.6 : settings.soft === 'bouncy' ? 0.6 : 1);
+
+    return {
+      settings,
+      options: {
+        paw:       { label: 'Чья лапка',  list: PAW_TYPES },
+        beans:     { label: 'Подушечки',  list: BEAN_SHAPES },
+        beanColor: { label: 'Цвет подушечек', list: BEAN_COLORS, swatch: true },
+        soft:      { label: 'Мягкость',   list: SOFTNESS },
+      },
+      setOption(key, value) { settings[key] = value; if (key !== 'soft' && key !== 'beanColor') rebuild(); },
+      load(saved) {
+        for (const [k, g] of Object.entries(this.options)) if (saved[k] in g.list) settings[k] = saved[k];
+        rebuild();
+      },
+      down(x, y) {
+        for (const b of beans) {
+          if (inPath(b.path, x, y)) {
+            pressedBean = b; b.pressed = true;
+            b.dents.push({ x, y, r: Math.max(20, b.r * 0.5), depth: 0, held: true });
+            SOUND.pop();
+            return;
+          }
+        }
+        if (inPath(base, x, y)) {
+          basePressed = { x, y, r: 50, depth: 0, held: true };
+          baseDents.push(basePressed);
+          SOUND.puff();
+        }
+      },
+      move() {},
+      up() {
+        if (pressedBean) { pressedBean.pressed = false; pressedBean.dents.forEach((d) => (d.held = false)); pressedBean = null; }
+        if (basePressed) { basePressed.held = false; basePressed = null; }
+      },
+      step() {
+        const a = amount(), k = settings.soft === 'bouncy' ? 0.3 : settings.soft === 'soft' ? 0.12 : 0.2;
+        for (const b of beans) {
+          spring(b.sx, b.pressed ? 1 + 0.16 * a : 1, k, 0.7);
+          spring(b.sy, b.pressed ? 1 - 0.2 * a : 1, k, 0.7);
+        }
+      },
+      update(dt) {
+        const r = settings.soft === 'soft' ? 2.5 : settings.soft === 'bouncy' ? 0.6 : 1.2;
+        updateDents(baseDents, dt, r * 1.3);
+        for (const b of beans) updateDents(b.dents, dt, r);
+      },
+      draw(col) {
+        const bc = BEAN_COLORS[settings.beanColor].c;
+        shadow(170);
+        ctx.lineWidth = 8; ctx.strokeStyle = col.dark; ctx.lineJoin = 'round';
+        ctx.stroke(base);
+        ctx.fillStyle = vertGrad(top, BOTTOM, col, 0.5);
+        ctx.fill(base);
+        ctx.save(); ctx.clip(base); drawDents(baseDents, 0.25, col.dark); ctx.restore();
+        for (const b of beans) {
+          ctx.save();
+          ctx.translate(b.cx, b.cy); ctx.scale(b.sx.x, b.sy.x); ctx.translate(-b.cx, -b.cy);
+          const g = ctx.createLinearGradient(0, b.cy - b.r * 0.7, 0, b.cy + b.r * 0.7);
+          g.addColorStop(0, bc[0]); g.addColorStop(1, bc[1]);
+          ctx.fillStyle = g;
+          ctx.fill(b.path);
+          ctx.save(); ctx.clip(b.path);
+          softBlob(b.cx - b.r * 0.15, b.cy - b.r * 0.25, b.r * 0.22, b.r * 0.13, 'rgba(255,255,255,.75)', 3);
+          drawDents(b.dents, 0.4, bc[2]);
+          ctx.restore();
+          ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = bc[2];
+          ctx.stroke(b.path);
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  // ---------- Водяной: мягкий прозрачный сквиш с водичкой. Собери свой! ----------
   const INSIDES = {
     glitter:  { label: 'Блёстки' },
     stars:    { label: 'Звёздочки' },
@@ -758,7 +909,7 @@
     water:   { label: '💧 Водяной', color: 'water', toy: waterToy(),   hint: 'Мни, и водичка внутри заплещется!' },
     smasher: { label: '💥 Смашер',         color: 'lilac',  toy: smasher,       hint: 'Жми и держи, чтобы расплющить!' },
     taba:    { label: '🍡 Таба',           color: 'pink',   toy: taba,          hint: 'Мни пальцем, води по нему!' },
-    paw:     { label: '🐾 Таба-лапка',     color: 'milk',   toy: pawToy(),      hint: 'Жми на розовые подушечки!' },
+    paw:     { label: '🐾 Таба-лапка',     color: 'milk',   toy: pawToy(),      hint: 'Жми на подушечки!' },
     butter:  { label: '🧈 Масло',          color: 'butter', toy: butter,        hint: 'Продави поглубже и смотри, как оно медленно-медленно поднимается.' },
   };
   const TOY_COLORS = ['pink', 'coral', 'peach', 'butter', 'lemon', 'mint', 'sky', 'water', 'lilac', 'milk', 'grey', 'choco'];
@@ -830,13 +981,14 @@
     }
     const rnd = document.createElement('button');
     rnd.className = 'random-button';
-    rnd.textContent = currentToy === 'water' ? '🎲 Случайный водяной' : '🎲 Случайный кликер';
+    rnd.textContent = { water: '🎲 Случайный водяной', clicker: '🎲 Случайный кликер', paw: '🎲 Случайная лапка', butter: '🎲 Случайное масло' }[currentToy] || '🎲 Случайная игрушка';
     rnd.onclick = () => {
       const pick = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; };
       for (const [key, group] of Object.entries(toy.options)) toy.setOption(key, pick(group.list));
       colors[currentToy] = TOY_COLORS[Math.floor(Math.random() * TOY_COLORS.length)];
       remember(); drawToyOptions(); drawColors();
-      toy.key({}, true); setTimeout(() => toy.key({}, false), 120);
+      if (toy.key) { toy.key({}, true); setTimeout(() => toy.key({}, false), 120); }
+      else { toy.down(CX, 300); setTimeout(() => toy.up(), 200); }
     };
     box.appendChild(rnd);
   }
