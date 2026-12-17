@@ -5,6 +5,19 @@ let current = { ...DEFAULT_SQUISH, name: '' };
 
 const $ = (id) => document.getElementById(id);
 
+// В браузере (по ссылке) сквиши хранятся в памяти браузера.
+// Обновления игры их не стирают.
+if (!window.storage) {
+  const KEY = 'squish-data';
+  window.storage = {
+    load: async () => {
+      try { return JSON.parse(localStorage.getItem(KEY)) || { version: 1, squishes: [] }; }
+      catch { return { version: 1, squishes: [] }; }
+    },
+    save: async (d) => { localStorage.setItem(KEY, JSON.stringify(d)); return true; },
+  };
+}
+
 function makeOptions(containerId, list, key, swatch) {
   const box = $(containerId);
   box.innerHTML = '';
