@@ -5,6 +5,25 @@ let current = { ...DEFAULT_SQUISH, name: '' };
 
 const $ = (id) => document.getElementById(id);
 
+// Номер версии игры. При каждом обновлении увеличивай его здесь и в version.json.
+const APP_VERSION = 4;
+
+// Проверяем, нет ли новой версии на сайте. Если есть, загружаем её сами.
+async function checkForUpdate() {
+  if (location.protocol === 'file:') return;
+  try {
+    const res = await fetch('version.json', { cache: 'no-store' });
+    const { version } = await res.json();
+    if (version === APP_VERSION) return sessionStorage.removeItem('squish-updating');
+    if (sessionStorage.getItem('squish-updating') === String(version)) return; // уже пробовали
+    sessionStorage.setItem('squish-updating', String(version));
+    await Promise.all(['index.html']
+      .map((f) => fetch(f, { cache: 'reload' }))); // в нём новые ссылки ?v=…
+    location.reload();
+  } catch { /* нет интернета, играем в то, что есть */ }
+}
+checkForUpdate();
+
 // В браузере (по ссылке) сквиши хранятся в памяти браузера.
 // Обновления игры их не стирают.
 if (!window.storage) {
