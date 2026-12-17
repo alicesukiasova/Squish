@@ -121,9 +121,9 @@
     for (let i = list.length - 1; i >= 0; i--) if (!list[i].held && list[i].depth <= 0) list.splice(i, 1);
   }
 
-  function drawDents(list, gloss = 0.3, tint = '#b0708f') {
+  function drawDents(list, gloss = 0.3, tint = '#b0708f', deep = 1) {
     for (const d of list) {
-      const a = Math.max(0, Math.min(1, d.depth));
+      const a = Math.max(0, Math.min(1, d.depth)) * deep;
       if (!a) continue;
       let g = ctx.createRadialGradient(d.x, d.y - d.r * 0.2, d.r * 0.1, d.x, d.y, d.r);
       g.addColorStop(0, rgba(tint, 0.38 * a));
@@ -188,7 +188,7 @@
         ctx.save();
         ctx.clip(o.path);
         if (o.inside) o.inside(col);
-        drawDents(s.dents, o.gloss, col.dark);
+        drawDents(s.dents, o.gloss, col.dark, o.deep || 1);
         ctx.restore();
         ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = col.dark;
         ctx.stroke(o.path);
@@ -209,29 +209,16 @@
     },
   });
 
-  // Масло: брусочек на тарелочке. Мнётся медленно-медленно и долго поднимается.
-  const butterPts = [[150, 250], [190, 205], [520, 205], [520, 355], [490, 400], [150, 400]];
+  // Масло: очень мягкий таба-кубик. Продавливается глубоко и поднимается медленно-медленно.
+  const butterPath = rrPath(165, 160, 310, 240, 70);
   const butter = softToy({
-    path: polyPath(butterPts), top: 205, shadowW: 190,
-    squash: [1.03, 0.95], k: 0.045, damp: 0.82, recover: 7, dentR: 46, gloss: 0.55,
+    path: butterPath, top: 160, shadowW: 160,
+    squash: [1.12, 0.74], k: 0.012, damp: 0.82, recover: 6, dentR: 72, gloss: 0.6, deep: 1.7,
     sound: SOUND.squish,
-    under() {
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#ecdde6';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(CX + 15, BOTTOM + 6, 250, 32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    },
     inside(col) {
-      ctx.fillStyle = mix(col.fill, '#ffffff', 0.45);
-      ctx.fill(polyPath([[150, 250], [190, 205], [520, 205], [490, 250]]));
-      ctx.fillStyle = mix(col.fill, col.dark, 0.4);
-      ctx.fill(polyPath([[490, 250], [520, 205], [520, 355], [490, 400]]));
-      ctx.strokeStyle = rgba(col.dark.startsWith('#') ? col.dark : '#dcae3c', 0.6);
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(150, 250); ctx.lineTo(490, 250); ctx.lineTo(520, 205);
-      ctx.moveTo(490, 250); ctx.lineTo(490, 400); ctx.stroke();
-      softBlob(300, 226, 110, 10, 'rgba(255,255,255,.7)', 6);
-      softBlob(220, 290, 40, 16, 'rgba(255,255,255,.45)', 8);
+      softBlob(270, 200, 85, 24, 'rgba(255,255,255,.75)', 12);
+      softBlob(400, 330, 22, 34, 'rgba(255,255,255,.35)', 10);
+      softBlob(320, 405, 190, 45, rgba(col.dark, 0.22), 14);
     },
   });
 
@@ -772,7 +759,7 @@
     smasher: { label: '💥 Смашер',         color: 'lilac',  toy: smasher,       hint: 'Жми и держи, чтобы расплющить!' },
     taba:    { label: '🍡 Таба',           color: 'pink',   toy: taba,          hint: 'Мни пальцем, води по нему!' },
     paw:     { label: '🐾 Таба-лапка',     color: 'milk',   toy: pawToy(),      hint: 'Жми на розовые подушечки!' },
-    butter:  { label: '🧈 Масло',          color: 'butter', toy: butter,        hint: 'Продави и смотри, как оно медленно поднимается.' },
+    butter:  { label: '🧈 Масло',          color: 'butter', toy: butter,        hint: 'Продави поглубже и смотри, как оно медленно-медленно поднимается.' },
   };
   const TOY_COLORS = ['pink', 'coral', 'peach', 'butter', 'lemon', 'mint', 'sky', 'water', 'lilac', 'milk', 'grey', 'choco'];
 
