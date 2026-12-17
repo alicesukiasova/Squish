@@ -1,0 +1,122 @@
+// Как работает окно программы: кнопки, превью и коллекция.
+
+let data = { version: 1, squishes: [] };
+let current = { ...DEFAULT_SQUISH, name: '' };
+
+const $ = (id) => document.getElementById(id);
+
+function makeOptions(containerId, list, key, swatch) {
+  const box = $(containerId);
+  box.innerHTML = '';
+  for (const [value, item] of Object.entries(list)) {
+    const btn = document.createElement('button');
+    btn.className = 'option' + (current[key] === value ? ' selected' : '');
+    if (swatch) {
+      btn.classList.add('swatch');
+      btn.style.background = item.fill;
+      btn.title = item.label;
+    } else {
+      btn.textContent = item.label;
+    }
+    btn.onclick = () => {
+      current[key] = value;
+      makeOptions(containerId, list, key, swatch);
+      drawPreview();
+    };
+    box.appendChild(btn);
+  }
+}
+
+function squishAnimation(el) {
+  el.classList.remove('squished');
+  void el.offsetWidth; // перезапуск анимации
+  el.classList.add('squished');
+}
+
+function drawPreview() {
+  $('preview').innerHTML = squishSvg(current);
+}
+
+function drawGallery() {
+  const gallery = $('gallery');
+  gallery.innerHTML = '';
+  const list = data.squishes.map(withDefaults);
+  $('count').textContent = list.length ? `(${list.length})` : '';
+  $('empty').style.display = list.length ? 'none' : 'block';
+
+  // Новые сквиши показываем первыми.
+  for (const s of [...list].reverse()) {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const pic = document.createElement('div');
+    pic.className = 'squish-holder small';
+    pic.innerHTML = squishSvg(s);
+    pic.onclick = () => squishAnimation(pic);
+
+    const name = document.createElement('div');
+    name.className = 'card-name';
+    name.textContent = s.name;
+
+    const del = document.createElement('button');
+    del.className = 'delete';
+    del.textContent = '🗑';
+    del.title = 'Удалить';
+    del.onclick = () => {
+      if (!del.classList.contains('sure')) {
+        del.classList.add('sure');
+        del.textContent = 'Точно?';
+        setTimeout(() => { del.classList.remove('sure'); del.textContent = '🗑'; }, 2500);
+        return;
+      }
+      data.squishes = data.squishes.filter((x) => x.id !== s.id);
+      save();
+      drawGallery();
+    };
+
+    card.append(pic, name, del);
+    gallery.appendChild(card);
+  }
+}
+
+async function save() {
+  await window.storage.save(data);
+}
+
+async function createSquish() {
+  const squish = {
+    ...current,
+    name: $('name').value.trim() || 'Сквиш',
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    created: new Date().toISOString(),
+  };
+  data.squishes.push(squish);
+  await save();
+  drawGallery();
+  $('name').value = '';
+  squishAnimation($('preview'));
+}
+
+async function start() {
+  const loaded = await window.storage.load();
+  data = { version: 1, squishes: [], ...loaded };
+
+  makeOptions('shapes', SHAPES, 'shape');
+  makeOptions('colors', COLORS, 'color', true);
+  makeOptions('eyes', EYES, 'eyes');
+  makeOptions('mouths', MOUTHS, 'mouth');
+
+  $('cheeks').checked = current.cheeks;
+  $('sparkles').checked = current.sparkles;
+  $('cheeks').onchange = (e) => { current.cheeks = e.target.checked; drawPreview(); };
+  $('sparkles').onchange = (e) => { current.sparkles = e.target.checked; drawPreview(); };
+
+  $('preview').onclick = () => squishAnimation($('preview'));
+  $('create').onclick = createSquish;
+  $('name').onkeydown = (e) => { if (e.key === 'Enter') createSquish(); };
+
+  drawPreview();
+  drawGallery();
+}
+
+start();

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Squish</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Squish</h1>
+    <span class="subtitle">Мастерская сквишей</span>
+  </header>
+
+  <main>
+    <section class="workshop">
+      <div class="stage">
+        <div id="preview" class="squish-holder" title="Нажми, чтобы сжать!"></div>
+        <p class="hint">Нажми на сквиш, чтобы его помять!</p>
+      </div>
+
+      <div class="controls">
+        <label>Имя
+          <input id="name" type="text" maxlength="20" placeholder="Например, Пухляш">
+        </label>
+
+        <div class="group">
+          <span class="group-title">Форма</span>
+          <div id="shapes" class="options"></div>
+        </div>
+
+        <div class="group">
+          <span class="group-title">Цвет</span>
+          <div id="colors" class="options"></div>
+        </div>
+
+        <div class="group">
+          <span class="group-title">Глазки</span>
+          <div id="eyes" class="options"></div>
+        </div>
+
+        <div class="group">
+          <span class="group-title">Ротик</span>
+          <div id="mouths" class="options"></div>
+        </div>
+
+        <div class="group toggles">
+          <label class="toggle"><input id="cheeks" type="checkbox" checked> Щёчки</label>
+          <label class="toggle"><input id="sparkles" type="checkbox"> Блёстки</label>
+        </div>
+
+        <button id="create" class="big-button">Создать сквиш!</button>
+      </div>
+    </section>
+
+    <section class="collection">
+      <h2>Моя коллекция <span id="count"></span></h2>
+      <div id="gallery" class="gallery"></div>
+      <p id="empty" class="empty">Здесь появятся твои сквиши</p>
+    </section>
+  </main>
+
+  <script src="squish.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

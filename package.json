@@ -1,0 +1,14 @@
+{
+  "name": "squish",
+  "productName": "Squish",
+  "version": "0.1.0",
+  "description": "Программа, где ты делаешь свои сквиши",
+  "author": "alicesukiasova",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.1"
+  }
+}
