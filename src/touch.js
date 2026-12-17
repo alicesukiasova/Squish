@@ -1097,10 +1097,223 @@
     };
   }
 
+  // ---------- Орбизы: круглый сквиш с шариками внутри ----------
+  const BEAD_SETS = {
+    mix:    { label: 'Разноцветные', c: ['#ff8fbf', '#ffd84d', '#7fd0ff', '#b48cff', '#7fe0b0', '#ff9f6b'] },
+    pink:   { label: 'Розовые',      c: ['#ff9fc6', '#ffc2dc', '#ff7fae'] },
+    blue:   { label: 'Голубые',      c: ['#8fd0ff', '#b8e2ff', '#6bb8f0'] },
+    purple: { label: 'Фиолетовые',   c: ['#c9a8ff', '#b48cff', '#e0ccff'] },
+    mint:   { label: 'Мятные',       c: ['#9fe8c8', '#c4f3de', '#6fd6a8'] },
+    sunny:  { label: 'Солнечные',    c: ['#ffd84d', '#ffb36b', '#fff08a'] },
+    clear:  { label: 'Прозрачные',   c: ['#e8f6ff', '#ffffff', '#d6eeff'] },
+  };
+  for (const v of Object.values(BEAD_SETS)) v.sw = `linear-gradient(135deg, ${v.c.join(', ')})`;
+  const BEAD_GROUPS = {
+    one:   { label: 'По одной' },
+    two:   { label: 'По две' },
+    three: { label: 'По три' },
+    mixed: { label: 'Разными группами' },
+  };
+  const BEAD_CRUSH = {
+    whole:   { label: 'Не раздавленные' },
+    little:  { label: 'Немножко раздавленные' },
+    crushed: { label: 'Раздавленные' },
+  };
+
+  function orbeezToy() {
+    const settings = { shape: 'circle', beads: 'mix', mesh: 'mesh', groups: 'mixed', crush: 'whole' };
+    const BOX = { x: 195, y: 150, w: 250, h: 250 };
+    const BASE = BOX.y + BOX.h;
+    const s = { sx: sp(1), sy: sp(1), pressed: false, fx: CX, fy: 270, beads: [], holes: [], bulges: [] };
+    let path, inner;
+    const toBase = (x, y) => [CX + (x - CX) / s.sx.x, BASE + (y - BASE) / s.sy.x];
+    const R = 11;
+
+    function rebuild() {
+      path = shapeIn(CLICKER_SHAPES[settings.shape].d, BOX);
+      inner = shapeIn(CLICKER_SHAPES[settings.shape].d, { x: BOX.x + 8, y: BOX.y + 8, w: BOX.w - 16, h: BOX.h - 16 });
+      // Шарики плотно уложены внутри.
+      s.beads = [];
+      let n = 3, row = 0;
+      for (let y = BOX.y + 12; y < BASE; y += R * 1.75, row++) {
+        for (let x = BOX.x + 12 + (row % 2) * R; x < BOX.x + BOX.w; x += R * 2) {
+          n = (n * 37 + 11) % 101;
+          const jx = ((n % 5) - 2) * 1.2, jy = ((n % 7) - 3) * 0.8;
+          if (!inPath(inner, x + jx, y + jy)) continue;
+          s.beads.push({ hx: x + jx, hy: y + jy, x: x + jx, y: y + jy, r: R - 1 + (n % 3), ci: n, rot: n * 0.7,
+                         squish: 0.66 + (n % 4) * 0.05, shape: Array.from({ length: 7 }, (_, i) => 0.55 + (((n * (i + 3)) % 9) / 9) * 0.45) });
+        }
+      }
+      // Дырочки в сетке по краю (снизу нет: там стол).
+      s.holes = [];
+      const cy = BOX.y + BOX.h / 2;
+      for (let i = 0; i < 16; i++) {
+        const t = (Math.PI * 2 * i) / 16 - Math.PI / 2;
+        if (Math.sin(t) > 0.55) continue;
+        let r = 0;
+        while (r < 200 && inPath(path, CX + (r + 2) * Math.cos(t), cy + (r + 2) * Math.sin(t))) r += 2;
+        s.holes.push({ x: CX + (r - 4) * Math.cos(t), y: cy + (r - 4) * Math.sin(t), t });
+      }
+      s.bulges = [];
+    }
+    rebuild();
+
+    function groupSize() {
+      if (settings.groups === 'one') return 1;
+      if (settings.groups === 'two') return 2;
+      if (settings.groups === 'three') return 3;
+      return 1 + Math.floor(Math.random() * 3);
+    }
+
+    function press(bx, by) {
+      if (s.pressed) return;
+      s.pressed = true; s.fx = bx; s.fy = by;
+      SOUND.squish();
+      if (settings.mesh === 'mesh') {
+        const ang = Math.atan2(by - (BOX.y + BOX.h / 2), bx - CX);
+        s.bulges = s.holes
+          .filter((h) => Math.cos(h.t - ang) < 0.4)
+          .sort(() => Math.random() - 0.5)
+          .slice(0, 5 + Math.floor(Math.random() * 3))
+          .map((h, i) => ({ ...h, n: groupSize(), prog: sp(0), delay: i * 4, ci: Math.floor(Math.random() * 6) }));
+        s.bulges.forEach((b, i) => setTimeout(() => s.pressed && tone(500 + Math.random() * 300, 200, 0.06, 0.12), 60 + i * 60));
+      } else if (settings.crush !== 'whole') {
+        for (let i = 0; i < 6; i++) setTimeout(() => noise(0.03, 'highpass', 2500, 0.15), i * 35);
+      }
+    }
+    function release() {
+      if (!s.pressed) return;
+      s.pressed = false;
+      noise(0.3, 'lowpass', 500, 0.3, 3, 150);
+    }
+
+    function drawBead(b, scaleX = 1, scaleY = 1) {
+      const set = BEAD_SETS[settings.beads].c;
+      const c = set[b.ci % set.length];
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot);
+      const crush = settings.crush;
+      if (crush === 'crushed') {
+        // Раздавленный шарик: плоская лепёшечка с неровным краем.
+        ctx.scale(scaleX * 1.25, scaleY * 0.8);
+        ctx.beginPath();
+        b.shape.forEach((k, i) => {
+          const a = (Math.PI * 2 * i) / b.shape.length;
+          ctx.lineTo(b.r * 1.4 * k * Math.cos(a), b.r * 1.4 * k * Math.sin(a));
+        });
+        ctx.closePath();
+        const gc = ctx.createRadialGradient(0, 0, 1, 0, 0, b.r * 1.2);
+        gc.addColorStop(0, mix(c, '#ffffff', 0.5)); gc.addColorStop(1, c);
+        ctx.fillStyle = gc;
+        ctx.fill();
+        ctx.strokeStyle = mix(c, '#6a5a7a', 0.3); ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,.7)';
+        ctx.beginPath(); ctx.ellipse(-b.r * 0.3, -b.r * 0.2, b.r * 0.3, b.r * 0.15, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        return;
+      }
+      if (crush === 'little') ctx.scale(scaleX * 1.12, scaleY * b.squish);
+      else ctx.scale(scaleX, scaleY);
+      const g = ctx.createRadialGradient(-b.r * 0.35, -b.r * 0.35, 1, 0, 0, b.r);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, mix(c, '#6a5a7a', 0.25));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.beginPath(); ctx.ellipse(-b.r * 0.35, -b.r * 0.4, b.r * 0.28, b.r * 0.18, -0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    return {
+      settings,
+      options: {
+        shape:  { label: 'Форма',   list: CLICKER_SHAPES },
+        beads:  { label: 'Шарики',  list: BEAD_SETS, swatch: true },
+        mesh:   { label: 'Сетка',   list: MESHES },
+        groups: { label: 'Из сетки вылезают', list: BEAD_GROUPS },
+        crush:  { label: 'Шарики внутри', list: BEAD_CRUSH },
+      },
+      setOption(key, value) { settings[key] = value; if (key === 'shape') rebuild(); if (key === 'mesh') s.bulges = []; },
+      load(saved) {
+        for (const [k, g] of Object.entries(this.options)) if (saved[k] in g.list) settings[k] = saved[k];
+        rebuild();
+      },
+      down(x, y) { const [bx, by] = toBase(x, y); if (inPath(path, bx, by)) press(bx, by); },
+      move(x, y) { if (s.pressed) { const [bx, by] = toBase(x, y); s.fx = bx; s.fy = by; } },
+      up: release,
+      key(e, isDown) { if (isDown) press(CX, BOX.y + BOX.h * 0.4); else release(); },
+      step() {
+        spring(s.sx, s.pressed ? 1.1 : 1, 0.12, 0.8);
+        spring(s.sy, s.pressed ? 0.87 : 1, 0.12, 0.8);
+        for (const b of s.beads) {
+          let tx = b.hx, ty = b.hy;
+          if (s.pressed) {
+            const dx = b.hx - s.fx, dy = b.hy - s.fy, d = Math.hypot(dx, dy) || 1;
+            if (d < 75) { const push = (75 - d) * 0.22; tx += (dx / d) * push; ty += (dy / d) * push; }
+          }
+          b.x += (tx - b.x) * 0.18;
+          b.y += (ty - b.y) * 0.18;
+        }
+        for (const bl of s.bulges) {
+          if (bl.delay > 0) { bl.delay--; continue; }
+          spring(bl.prog, s.pressed ? 1 : 0, 0.15, 0.7);
+        }
+        if (!s.pressed && s.bulges.every((b) => Math.abs(b.prog.x) < 0.01 && Math.abs(b.prog.v) < 0.01)) s.bulges = [];
+      },
+      update() {},
+      draw(col) {
+        shadow(BOX.w * 0.48, s.sx.x);
+        ctx.save();
+        ctx.translate(CX, BASE); ctx.scale(s.sx.x, s.sy.x); ctx.translate(-CX, -BASE);
+        ctx.fillStyle = rgba(col.fill, 0.45);
+        ctx.fill(path);
+        ctx.save();
+        ctx.clip(path);
+        for (const b of s.beads) {
+          const d = Math.hypot(b.x - b.hx, b.y - b.hy);
+          const sq = Math.min(0.35, d / 40);
+          drawBead(b, 1 + sq, 1 - sq);
+        }
+        ctx.fillStyle = rgba(col.fill, 0.18);
+        ctx.fill(path);
+        if (settings.mesh === 'mesh') {
+          ctx.strokeStyle = rgba(col.dark, 0.55); ctx.lineWidth = 2;
+          for (let i = -BOX.h; i < BOX.w + BOX.h; i += 20) {
+            ctx.beginPath(); ctx.moveTo(BOX.x + i, BOX.y - 10); ctx.lineTo(BOX.x + i - BOX.h - 20, BASE + 10); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(BOX.x + i, BOX.y - 10); ctx.lineTo(BOX.x + i + BOX.h + 20, BASE + 10); ctx.stroke();
+          }
+        }
+        softBlob(BOX.x + BOX.w * 0.32, BOX.y + BOX.h * 0.15, 46, 14, 'rgba(255,255,255,.85)', 6);
+        ctx.restore();
+        ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = col.dark;
+        ctx.stroke(path);
+        // Шарики, которые вылезли из сетки.
+        for (const bl of s.bulges) {
+          const p = Math.max(0, bl.prog.x);
+          if (p < 0.02) continue;
+          const ox = Math.cos(bl.t), oy = Math.sin(bl.t), px = -oy, py = ox;
+          const spots = bl.n === 1 ? [[1, 0]] : bl.n === 2 ? [[1, -0.55], [1, 0.55]] : [[0.8, -0.6], [0.8, 0.6], [1.75, 0]];
+          for (const [out, side] of spots) {
+            const bead = { x: bl.x + ox * R * out * 1.6 * p + px * R * side * 1.8 * p,
+                           y: bl.y + oy * R * out * 1.6 * p + py * R * side * 1.8 * p,
+                           r: R * (0.75 + 0.35 * p), ci: bl.ci + Math.round(side * 2 + out), rot: 0, squish: 0.8, shape: [1, 1, 1, 1, 1, 1, 1] };
+            const keep = settings.crush; settings.crush = 'whole';
+            drawBead(bead, 1.05, 0.95);
+            settings.crush = keep;
+          }
+          ctx.strokeStyle = rgba(col.dark, 0.8); ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(bl.x, bl.y, R * 0.9 * (bl.n > 1 ? 1.6 : 1), R * 0.5, bl.t + Math.PI / 2, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.restore();
+      },
+    };
+  }
+
   // ---------- Список игрушек ----------
   const TOYS = {
     clicker: { label: '⌨️ Кликер',  color: 'lilac', toy: clickerToy(), hint: 'Щёлкай мышкой или любой клавишей на клавиатуре!' },
     water:   { label: '💧 Водяной', color: 'water', toy: waterToy(),   hint: 'Мни, и водичка внутри заплещется!' },
+    orbeez:  { label: '🫧 Орбизы',        color: 'water',  toy: orbeezToy(),   hint: 'Жми! С сеткой шарики вылезают наружу.' },
     smasher: { label: '💥 Смашер',         color: 'lilac',  toy: smasher,       hint: 'Жми и держи: начинка внутри выдавливается!' },
     taba:    { label: '🍡 Таба',           color: 'pink',   toy: taba,          hint: 'Мни пальцем, води по нему!' },
     paw:     { label: '🐾 Таба-лапка',     color: 'milk',   toy: pawToy(),      hint: 'Жми на подушечки!' },
@@ -1175,7 +1388,7 @@
     }
     const rnd = document.createElement('button');
     rnd.className = 'random-button';
-    rnd.textContent = { water: '🎲 Случайный водяной', clicker: '🎲 Случайный кликер', paw: '🎲 Случайная лапка', butter: '🎲 Случайное масло' }[currentToy] || '🎲 Случайная игрушка';
+    rnd.textContent = { water: '🎲 Случайный водяной', clicker: '🎲 Случайный кликер', paw: '🎲 Случайная лапка', orbeez: '🎲 Случайные орбизы', butter: '🎲 Случайное масло' }[currentToy] || '🎲 Случайная игрушка';
     rnd.onclick = () => {
       const pick = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; };
       for (const [key, group] of Object.entries(toy.options)) toy.setOption(key, pick(group.list));

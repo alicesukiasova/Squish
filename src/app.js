@@ -6,7 +6,7 @@ let current = { ...DEFAULT_SQUISH, name: '' };
 const $ = (id) => document.getElementById(id);
 
 // Номер версии игры. При каждом обновлении увеличивай его здесь и в version.json.
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 
 // Проверяем, нет ли новой версии на сайте. Если есть, загружаем её сами.
 async function checkForUpdate() {
