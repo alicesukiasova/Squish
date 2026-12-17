@@ -318,125 +318,448 @@
     };
   }
 
-  // ---------- Клавиша и водяной кликер ----------
-  function keyToy(water) {
-    const s = { off: sp(0), pressed: false, letter: 'S', wave: sp(0), phase: 0 };
-    const FACE = { x: 232, y: 200, w: 176, h: 150 };
-    const parts = water ? Array.from({ length: 36 }, (_, i) => ({
-      x: FACE.x + 12 + Math.random() * (FACE.w - 24), y: FACE.y + 100 + Math.random() * 40,
-      vx: 0, vy: 0, r: 1.6 + Math.random() * 2.2,
-      c: ['#ffd84d', '#ff8fbf', '#ffffff', '#b48cff', '#7fe0c0'][i % 5],
-    })) : [];
-    const level = () => FACE.y + 82;
-    const surface = (x) => level() + Math.sin(x * 0.05 + s.phase) * (1.5 + s.wave.x);
+  // ---------- Водяной: мягкий прозрачный сквиш с водичкой. Собери свой! ----------
+  // Формы нарисованы в квадрате 200×200, потом растягиваются.
+  const CLICKER_SHAPES = {
+    square: { label: 'Квадрат',   d: 'M34 10 H166 Q190 10 190 34 V166 Q190 190 166 190 H34 Q10 190 10 166 V34 Q10 10 34 10 Z' },
+    circle: { label: 'Кружок',    d: 'M100 8 A92 92 0 1 1 99.9 8 Z' },
+    heart:  { label: 'Сердечко',  d: 'M100 188 C 15 128, 2 52, 52 24 C 78 10, 97 28, 100 44 C 103 28, 122 10, 148 24 C 198 52, 185 128, 100 188 Z' },
+    star:   { label: 'Звёздочка', d: starPath(100, 108, 98, 54, 5) },
+    cat:    { label: 'Котик',     d: 'M28 72 L34 8 L82 44 Q100 39 118 44 L166 8 L172 72 Q196 112 176 152 Q152 192 100 192 Q48 192 24 152 Q4 112 28 72 Z' },
+    bear:   { label: 'Мишка',     d: 'M42 62 A30 30 0 1 1 82 30 Q100 26 118 30 A30 30 0 1 1 158 62 Q192 102 176 150 Q156 192 100 192 Q44 192 24 150 Q8 102 42 62 Z' },
+    cloud:  { label: 'Облачко',   d: 'M50 172 Q8 172 10 130 Q12 92 50 90 Q56 40 100 38 Q144 40 150 90 Q188 92 190 130 Q192 172 150 172 Z' },
+    drop:   { label: 'Капелька',  d: 'M100 6 C 132 60, 182 96, 182 132 C 182 172, 146 194, 100 194 C 54 194, 18 172, 18 132 C 18 96, 68 60, 100 6 Z' },
+    fish:   { label: 'Рыбка',     d: 'M14 100 Q 60 28 132 54 L 190 22 L 172 100 L 190 178 L 132 146 Q 60 172 14 100 Z' },
+    flower: { label: 'Цветок',    d: (() => {
+      let d = '';
+      for (let i = 0; i <= 120; i++) {
+        const t = (Math.PI * 2 * i) / 120, r = 74 + 22 * Math.cos(6 * t);
+        d += (i ? 'L' : 'M') + (100 + r * Math.cos(t)).toFixed(1) + ' ' + (100 + r * Math.sin(t)).toFixed(1) + ' ';
+      }
+      return d + 'Z'; })() },
+  };
 
-    function press() {
+  const INSIDES = {
+    glitter:  { label: 'Блёстки' },
+    stars:    { label: 'Звёздочки' },
+    hearts:   { label: 'Сердечки' },
+    fish:     { label: 'Рыбки' },
+    pearls:   { label: 'Жемчуг' },
+    confetti: { label: 'Конфетти' },
+    shells:   { label: 'Ракушки' },
+    bubbles:  { label: 'Пузырьки' },
+    fruit:    { label: 'Клубнички' },
+  };
+
+  const WATERS = {
+    blue:    { label: 'Голубая',    c: 'rgba(90,190,255,.5)',  sw: '#7cc8ff' },
+    pink:    { label: 'Розовая',    c: 'rgba(255,140,190,.5)', sw: '#ff9fc6' },
+    lilac:   { label: 'Сиреневая',  c: 'rgba(170,130,255,.5)', sw: '#b99cff' },
+    mint:    { label: 'Мятная',     c: 'rgba(90,215,165,.5)',  sw: '#7fe0bc' },
+    lemon:   { label: 'Лимонная',   c: 'rgba(255,215,80,.55)', sw: '#ffdf6b' },
+    orange:  { label: 'Апельсиновая', c: 'rgba(255,165,80,.5)', sw: '#ffb36b' },
+    clear:   { label: 'Прозрачная', c: 'rgba(200,232,255,.35)', sw: '#e6f5ff' },
+    rainbow: { label: 'Радужная',   rainbow: true, sw: 'linear-gradient(90deg,#ff9f9f,#ffd98a,#fff38a,#9fe8b0,#9fd0ff,#c9a8ff)' },
+  };
+
+  const FLOATERS = {
+    none:   { label: 'Ничего' },
+    duck:   { label: 'Уточка' },
+    star:   { label: 'Звёздочка' },
+    heart:  { label: 'Сердечко' },
+    flower: { label: 'Цветочек' },
+    boat:   { label: 'Кораблик' },
+  };
+
+  const BRIGHT = ['#ffd84d', '#ff8fbf', '#ffffff', '#b48cff', '#7fe0c0', '#6bd0ff', '#ff9f6b'];
+
+  function drawStar(x, y, r, rot, fill, stroke) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 ? r * 0.45 : r, a = (Math.PI / 5) * i - Math.PI / 2;
+      ctx.lineTo(rr * Math.cos(a), rr * Math.sin(a));
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+    ctx.restore();
+  }
+
+  function drawHeart(x, y, s, rot, fill) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = fill;
+    ctx.fill(new Path2D(heartPath(0, 0, s)));
+    ctx.restore();
+  }
+
+  function drawFloater(kind, x, y, tilt) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+    ctx.lineWidth = 2;
+    if (kind === 'duck') {
+      ctx.fillStyle = '#ffd84d'; ctx.strokeStyle = '#e0a800';
+      ctx.beginPath(); ctx.ellipse(0, -4, 17, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(9, -17, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff9f45'; ctx.beginPath(); ctx.moveTo(16, -18); ctx.lineTo(24, -15); ctx.lineTo(16, -13); ctx.fill();
+      ctx.fillStyle = '#3b2a35'; ctx.beginPath(); ctx.arc(11, -19, 1.6, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'star') {
+      drawStar(0, -4, 14, 0, '#ffd84d', '#e0a800');
+    } else if (kind === 'heart') {
+      drawHeart(0, -6, 13, 0, '#ff6b9a');
+    } else if (kind === 'flower') {
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#f2a7c3';
+      for (let i = 0; i < 5; i++) {
+        const a = (Math.PI * 2 / 5) * i;
+        ctx.beginPath(); ctx.arc(9 * Math.cos(a), -4 + 9 * Math.sin(a), 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = '#ffd84d'; ctx.beginPath(); ctx.arc(0, -4, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'boat') {
+      ctx.fillStyle = '#ff7f7f'; ctx.strokeStyle = '#d65a5a';
+      ctx.beginPath(); ctx.moveTo(-18, -6); ctx.lineTo(18, -6); ctx.lineTo(11, 4); ctx.lineTo(-11, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#8a6a5a'; ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, -28); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#c9c9d9';
+      ctx.beginPath(); ctx.moveTo(2, -27); ctx.lineTo(16, -10); ctx.lineTo(2, -10); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function waterToy() {
+    const settings = { shape: 'square', inside: 'glitter', water: 'blue', floater: 'star' };
+    const s = { sx: sp(1), sy: sp(1), pressed: false, wave: sp(0), phase: 0, items: [], fish: [], dents: [], active: null };
+    const CAP = { x: 196, y: 150, w: 248, h: 240 };
+    const FACE = { x: 208, y: 162, w: 224, h: 216 };
+    const BASE = CAP.y + CAP.h;
+    const toBase = (x, y) => [CX + (x - CX) / s.sx.x, BASE + (y - BASE) / s.sy.x];
+    let capPath, facePath;
+    const level = () => FACE.y + FACE.h * 0.22;
+    const surface = (x) => level() + Math.sin(x * 0.05 + s.phase) * (1.5 + s.wave.x);
+    const insideFace = (x, y) => inPath(facePath, x, y);
+
+    function shapePath(box) {
+      const p = new Path2D();
+      p.addPath(new Path2D(CLICKER_SHAPES[settings.shape].d), new DOMMatrix().translate(box.x, box.y).scale(box.w / 200, box.h / 200));
+      return p;
+    }
+
+    function randomSpot() {
+      for (let t = 0; t < 50; t++) {
+        const x = FACE.x + 10 + Math.random() * (FACE.w - 20);
+        const y = level() + 10 + Math.random() * (FACE.y + FACE.h - level() - 15);
+        if (insideFace(x, y)) return [x, y];
+      }
+      return [CX, FACE.y + FACE.h * 0.7];
+    }
+
+    function rebuild() {
+      capPath = shapePath(CAP);
+      facePath = shapePath(FACE);
+      const kind = settings.inside;
+      const count = { glitter: 45, stars: 14, hearts: 14, pearls: 12, confetti: 30, shells: 9, bubbles: 22, fruit: 8, fish: 0 }[kind];
+      s.items = Array.from({ length: count }, (_, i) => {
+        const [x, y] = randomSpot();
+        return { x, y, vx: 0, vy: 0, rot: Math.random() * 6, vr: 0, i,
+                 r: kind === 'glitter' ? 1.6 + Math.random() * 2.2 : 5 + Math.random() * 3,
+                 c: BRIGHT[i % BRIGHT.length] };
+      });
+      s.fish = kind === 'fish' ? Array.from({ length: 4 }, (_, i) => {
+        const [x, y] = randomSpot();
+        return { x, y, ty: y, dir: i % 2 ? 1 : -1, speed: 0.6, c: ['#ff9f45', '#ff6b9a', '#ffd84d', '#6bd0ff'][i] };
+      }) : [];
+    }
+
+    // Насколько тяжёлое то, что плавает внутри.
+    const WEIGHT = { glitter: 0.02, stars: 0.015, hearts: 0.015, pearls: 0.07, confetti: 0.01, shells: 0.05, bubbles: -0.03, fruit: 0.03 };
+
+    function press(bx = CX, by = FACE.y + FACE.h * 0.6) {
       if (s.pressed) return;
       s.pressed = true;
-      SOUND.click();
-      if (water) {
-        s.wave.v += 5;
-        for (const p of parts) { p.vy -= 1.5 + Math.random() * 3; p.vx += (Math.random() - 0.5) * 3; }
-        SOUND.slosh();
-      }
+      s.active = { x: bx, y: by, r: 60, depth: 0, held: true };
+      s.dents.push(s.active);
+      SOUND.squish();
+      SOUND.slosh();
+      s.wave.v += 5;
+      for (const p of s.items) { p.vy -= 1.5 + Math.random() * 3; p.vx += (Math.random() - 0.5) * 3; p.vr += (Math.random() - 0.5) * 0.4; }
+      for (const f of s.fish) { f.speed = 3; f.dir = Math.random() < 0.5 ? -1 : 1; f.ty = randomSpot()[1]; }
     }
     function release() {
       if (!s.pressed) return;
       s.pressed = false;
-      SOUND.clack();
-      if (water) s.wave.v -= 3;
+      if (s.active) s.active.held = false;
+      s.active = null;
+      s.wave.v -= 3;
+      SOUND.slosh();
+    }
+
+    function drawItem(p) {
+      switch (settings.inside) {
+        case 'glitter':  ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); break;
+        case 'stars':    drawStar(p.x, p.y, p.r + 1, p.rot, p.i % 3 ? '#ffd84d' : '#ffffff', '#e0a800'); break;
+        case 'hearts':   drawHeart(p.x, p.y, p.r, p.rot * 0.3, p.i % 2 ? '#ff6b9a' : '#ffffff'); break;
+        case 'confetti':
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.fillStyle = p.c; ctx.fillRect(-4, -2, 8, 4); ctx.restore(); break;
+        case 'pearls': {
+          const g = ctx.createRadialGradient(p.x - 2, p.y - 2, 0, p.x, p.y, p.r);
+          g.addColorStop(0, '#ffffff'); g.addColorStop(1, p.i % 2 ? '#f5d9e6' : '#e6e0f5');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+          break;
+        }
+        case 'shells':
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * 0.3);
+          ctx.fillStyle = ['#ffc9a8', '#ffd1e3', '#fff3e6'][p.i % 3]; ctx.strokeStyle = '#d9967a'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(0, 6); ctx.arc(0, 6, 10, Math.PI * 1.1, Math.PI * 1.9); ctx.closePath(); ctx.fill(); ctx.stroke();
+          for (const a of [-0.5, 0, 0.5]) { ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(9 * Math.sin(a), 6 - 9 * Math.cos(a)); ctx.stroke(); }
+          ctx.restore(); break;
+        case 'bubbles':
+          ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.7, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc(p.x - 1.5, p.y - 1.5, 1.2, 0, Math.PI * 2); ctx.fill(); break;
+        case 'fruit':
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * 0.3);
+          ctx.fillStyle = '#ff5c7a'; ctx.beginPath(); ctx.moveTo(0, 8); ctx.bezierCurveTo(-10, 2, -8, -7, 0, -6); ctx.bezierCurveTo(8, -7, 10, 2, 0, 8); ctx.fill();
+          ctx.fillStyle = '#7fd18b'; ctx.fillRect(-4, -8, 8, 3);
+          ctx.fillStyle = '#fff6b0'; for (const [a, b] of [[-3, -1], [3, -1], [0, 3]]) ctx.fillRect(a, b, 1.5, 1.5);
+          ctx.restore(); break;
+      }
+    }
+
+    function drawFish(f) {
+      ctx.save(); ctx.translate(f.x, f.y); ctx.scale(f.dir, 1);
+      ctx.fillStyle = f.c;
+      ctx.beginPath(); ctx.ellipse(0, 0, 11, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(-18, -7); ctx.lineTo(-18, 7); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#3b2a35'; ctx.beginPath(); ctx.arc(5, -2, 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    rebuild();
+
+    return {
+      settings,
+      options: {
+        shape:   { label: 'Форма',   list: CLICKER_SHAPES },
+        inside:  { label: 'Внутри',  list: INSIDES },
+        water:   { label: 'Вода',    list: WATERS, swatch: true },
+        floater: { label: 'Сверху плавает', list: FLOATERS },
+      },
+      setOption(key, value) { settings[key] = value; if (key === 'shape' || key === 'inside') rebuild(); },
+      load(saved) {
+        for (const [k, g] of Object.entries(this.options)) if (saved[k] in g.list) settings[k] = saved[k];
+        rebuild();
+      },
+      down(x, y) { const [bx, by] = toBase(x, y); if (inPath(capPath, bx, by)) press(bx, by); },
+      move(x, y) {
+        if (!s.pressed) return;
+        const [bx, by] = toBase(x, y);
+        if (s.active && Math.hypot(bx - s.active.x, by - s.active.y) > 20) {
+          s.wave.v += (Math.random() - 0.5) * 3;
+          for (const p of s.items) p.vx += (bx - s.active.x) * 0.02;
+          s.active.held = false;
+          s.active = { x: bx, y: by, r: 60, depth: 0.6, held: true };
+          s.dents.push(s.active);
+        }
+      },
+      up: release,
+      key(e, isDown) { if (isDown) press(); else release(); },
+      step() {
+        spring(s.sx, s.pressed ? 1.13 : 1, 0.12, 0.8);
+        spring(s.sy, s.pressed ? 0.84 : 1, 0.12, 0.8);
+        spring(s.wave, 0, 0.05, 0.95);
+        s.phase += 0.1;
+        const w = WEIGHT[settings.inside] || 0.02;
+        for (const p of s.items) {
+          const inWater = p.y > surface(p.x);
+          p.vy += inWater ? w : 0.22;
+          p.vx *= inWater ? 0.96 : 0.99;
+          p.vy *= inWater ? 0.96 : 0.99;
+          p.vr *= 0.97;
+          p.rot += p.vr;
+          const nx = p.x + p.vx, ny = p.y + p.vy;
+          if (insideFace(nx, ny)) { p.x = nx; p.y = ny; }
+          else { p.vx *= -0.5; p.vy *= -0.4; }
+          if (settings.inside === 'bubbles' && p.y < surface(p.x) + 4) { const [x, y] = randomSpot(); p.x = x; p.y = FACE.y + FACE.h - 10; if (!insideFace(p.x, p.y)) [p.x, p.y] = [x, y]; p.vy = 0; }
+        }
+        for (const f of s.fish) {
+          f.speed += (0.6 - f.speed) * 0.02;
+          const nx = f.x + f.dir * f.speed;
+          if (!insideFace(nx + f.dir * 14, f.y) || !insideFace(nx - f.dir * 16, f.y)) f.dir *= -1;
+          else f.x = nx;
+          if (Math.random() < 0.005) f.ty = randomSpot()[1];
+          const ny = f.y + (f.ty - f.y) * 0.03;
+          if (insideFace(f.x, ny) && ny > surface(f.x) + 8) f.y = ny;
+          else f.ty = randomSpot()[1];
+        }
+      },
+      update(dt) { updateDents(s.dents, dt, 1.2); },
+      draw(col) {
+        shadow(150, s.sx.x);
+        ctx.save();
+        ctx.translate(CX, BASE); ctx.scale(s.sx.x, s.sy.x); ctx.translate(-CX, -BASE);
+        ctx.fillStyle = rgba(col.fill, 0.55);
+        ctx.fill(capPath);
+        ctx.fillStyle = 'rgba(255,255,255,.45)';
+        ctx.fill(facePath);
+        ctx.save();
+        ctx.clip(facePath);
+        const wtr = WATERS[settings.water];
+        ctx.beginPath();
+        ctx.moveTo(FACE.x - 5, FACE.y + FACE.h + 5);
+        for (let x = FACE.x - 5; x <= FACE.x + FACE.w + 5; x += 4) ctx.lineTo(x, surface(x));
+        ctx.lineTo(FACE.x + FACE.w + 5, FACE.y + FACE.h + 5);
+        ctx.closePath();
+        if (wtr.rainbow) {
+          const g = ctx.createLinearGradient(FACE.x, 0, FACE.x + FACE.w, 0);
+          ['#ff9f9f', '#ffd98a', '#fff38a', '#9fe8b0', '#9fd0ff', '#c9a8ff'].forEach((c, i) => g.addColorStop(i / 5, rgba(c, 0.6)));
+          ctx.fillStyle = g;
+        } else ctx.fillStyle = wtr.c;
+        ctx.fill();
+        for (const p of s.items) drawItem(p);
+        for (const f of s.fish) drawFish(f);
+        if (settings.floater !== 'none') {
+          const fx = CX + Math.sin(s.phase * 0.3) * 40;
+          drawFloater(settings.floater, fx, surface(fx), Math.sin(s.phase * 0.7) * 0.2);
+        }
+        drawDents(s.dents, 0.35, col.dark);
+        softBlob(FACE.x + FACE.w * 0.3, FACE.y + FACE.h * 0.14, 40, 12, 'rgba(255,255,255,.9)', 5);
+        softBlob(FACE.x + FACE.w * 0.75, FACE.y + FACE.h * 0.8, 14, 22, 'rgba(255,255,255,.5)', 6);
+        ctx.restore();
+        ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = col.dark;
+        ctx.stroke(capPath);
+        ctx.restore();
+      },
+    };
+  }
+
+  // ---------- Кликер: клавиша, которая щёлкает. Собери свой! ----------
+  const ICONS = {
+    letter: { label: 'Буква' },
+    heart:  { label: 'Сердечко' },
+    star:   { label: 'Звёздочка' },
+    smile:  { label: 'Смайлик' },
+    paw:    { label: 'Лапка' },
+    none:   { label: 'Пусто' },
+  };
+  const LIGHTS = {
+    none:    { label: 'Без света' },
+    pink:    { label: 'Розовый' },
+    blue:    { label: 'Голубой' },
+    rainbow: { label: 'Радуга' },
+  };
+  const CLICKS = {
+    click: { label: 'Щёлк' },
+    soft:  { label: 'Тихий тук' },
+    clack: { label: 'Громкий клак' },
+    pop:   { label: 'Пупс' },
+  };
+  const CLICK_SOUNDS = {
+    click: [SOUND.click, SOUND.clack],
+    soft:  [() => noise(0.04, 'lowpass', 700, 0.5, 1), () => noise(0.03, 'lowpass', 500, 0.3, 1)],
+    clack: [() => { noise(0.04, 'highpass', 2000, 0.9); tone(900, 500, 0.04, 0.2, 'square'); },
+            () => { noise(0.05, 'bandpass', 1200, 0.7, 2); tone(700, 400, 0.03, 0.15, 'square'); }],
+    pop:   [() => tone(900, 300, 0.07, 0.3), () => tone(400, 700, 0.05, 0.15)],
+  };
+
+  function clickerToy() {
+    const settings = { shape: 'square', icon: 'letter', light: 'none', click: 'click' };
+    const s = { off: sp(0), pressed: false, letter: 'S', hue: 0 };
+    const CAP = { x: 205, y: 188, w: 230, h: 192 };
+    const FACE = { x: 230, y: 198, w: 180, h: 150 };
+    let capPath, facePath;
+    const shapeOf = (box) => {
+      const p = new Path2D();
+      p.addPath(new Path2D(CLICKER_SHAPES[settings.shape].d), new DOMMatrix().translate(box.x, box.y).scale(box.w / 200, box.h / 200));
+      return p;
+    };
+    function rebuild() { capPath = shapeOf(CAP); facePath = shapeOf(FACE); }
+    rebuild();
+
+    function press() {
+      if (s.pressed) return;
+      s.pressed = true;
+      CLICK_SOUNDS[settings.click][0]();
+    }
+    function release() {
+      if (!s.pressed) return;
+      s.pressed = false;
+      CLICK_SOUNDS[settings.click][1]();
+    }
+
+    function drawIcon(col) {
+      const x = CX, y = FACE.y + FACE.h / 2 + 4;
+      ctx.fillStyle = col.dark;
+      switch (settings.icon) {
+        case 'letter':
+          ctx.font = '800 80px "Segoe UI", system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(s.letter, x, y); break;
+        case 'heart': drawHeart(x, y - 4, 34, 0, col.dark); break;
+        case 'star':  drawStar(x, y, 40, 0, col.dark); break;
+        case 'smile':
+          ctx.beginPath(); ctx.arc(x - 18, y - 12, 7, 0, Math.PI * 2); ctx.arc(x + 18, y - 12, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = col.dark; ctx.lineWidth = 7; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(x, y, 26, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke(); break;
+        case 'paw':
+          ctx.beginPath(); ctx.ellipse(x, y + 12, 22, 17, 0, 0, Math.PI * 2); ctx.fill();
+          for (const [dx, dy] of [[-26, -10], [-10, -26], [10, -26], [26, -10]]) {
+            ctx.beginPath(); ctx.arc(x + dx, y + dy, 8, 0, Math.PI * 2); ctx.fill();
+          }
+          break;
+      }
     }
 
     return {
-      down(x, y) { if (inPath(rrPath(205, 190 + s.off.x, 230, 190, 32), x, y)) press(); },
+      settings,
+      options: {
+        shape: { label: 'Форма',    list: CLICKER_SHAPES },
+        icon:  { label: 'Значок',   list: ICONS },
+        light: { label: 'Подсветка', list: LIGHTS },
+        click: { label: 'Звук',     list: CLICKS },
+      },
+      setOption(key, value) { settings[key] = value; if (key === 'shape') rebuild(); },
+      load(saved) {
+        for (const [k, g] of Object.entries(this.options)) if (saved[k] in g.list) settings[k] = saved[k];
+        rebuild();
+      },
+      down(x, y) { if (inPath(capPath, x, y - s.off.x)) press(); },
       move() {},
       up: release,
       key(e, isDown) {
         if (isDown) {
-          if (e.key.length === 1) s.letter = e.key === ' ' ? '␣' : e.key.toUpperCase();
+          if (e.key && e.key.length === 1) s.letter = e.key === ' ' ? '␣' : e.key.toUpperCase();
           press();
         } else release();
       },
-      step() {
-        spring(s.off, s.pressed ? 16 : 0, 0.45, 0.55);
-        if (!water) return;
-        spring(s.wave, 0, 0.05, 0.95);
-        s.phase += 0.1;
-        for (const p of parts) {
-          const inWater = p.y > surface(p.x);
-          p.vy += inWater ? 0.025 : 0.22;
-          p.vx *= inWater ? 0.96 : 0.99;
-          p.vy *= inWater ? 0.96 : 0.99;
-          p.x += p.vx; p.y += p.vy;
-          if (p.x < FACE.x + 8) { p.x = FACE.x + 8; p.vx *= -0.5; }
-          if (p.x > FACE.x + FACE.w - 8) { p.x = FACE.x + FACE.w - 8; p.vx *= -0.5; }
-          if (p.y > FACE.y + FACE.h - 8) { p.y = FACE.y + FACE.h - 8; p.vy *= -0.3; }
-          if (p.y < FACE.y + 8) { p.y = FACE.y + 8; p.vy = Math.abs(p.vy); }
-        }
-      },
+      step() { spring(s.off, s.pressed ? 16 : 0, 0.45, 0.55); s.hue = (s.hue + 1.5) % 360; },
       update() {},
       draw(col) {
         shadow(150);
+        if (settings.light !== 'none') {
+          const glow = settings.light === 'pink' ? 'rgba(255,110,180,.75)'
+                     : settings.light === 'blue' ? 'rgba(90,170,255,.75)'
+                     : `hsla(${s.hue},95%,65%,.8)`;
+          softBlob(CX, 372, 150, 38, glow, 16 + (s.pressed ? 8 : 0));
+        }
         ctx.fillStyle = '#8a8496';
-        ctx.fill(rrPath(195, 330, 250, 72, 16));
+        ctx.fill(rrPath(205, 330, 230, 72, 16));
         ctx.fillStyle = 'rgba(0,0,0,.25)';
         ctx.fill(rrPath(300, 330, 40, 50, 6));
-
         ctx.save();
         ctx.translate(0, s.off.x);
-        const cap = rrPath(205, 190, 230, 190, 32);
-        const side = ctx.createLinearGradient(0, 190, 0, 380);
+        const side = ctx.createLinearGradient(0, CAP.y, 0, CAP.y + CAP.h);
         side.addColorStop(0, mix(col.fill, '#ffffff', 0.2));
         side.addColorStop(1, mix(col.fill, col.dark, 0.55));
         ctx.fillStyle = side;
-        ctx.fill(cap);
-        ctx.lineWidth = 4; ctx.strokeStyle = col.dark;
-        ctx.stroke(cap);
-
-        const face = rrPath(FACE.x, FACE.y, FACE.w, FACE.h, 22);
-        if (water) {
-          ctx.fillStyle = 'rgba(255,255,255,.55)';
-          ctx.fill(face);
-          ctx.save();
-          ctx.clip(face);
-          ctx.beginPath();
-          ctx.moveTo(FACE.x, FACE.y + FACE.h);
-          for (let x = FACE.x; x <= FACE.x + FACE.w; x += 4) ctx.lineTo(x, surface(x));
-          ctx.lineTo(FACE.x + FACE.w, FACE.y + FACE.h);
-          ctx.closePath();
-          ctx.fillStyle = 'rgba(90,190,255,.5)';
-          ctx.fill();
-          for (const p of parts) {
-            ctx.fillStyle = p.c;
-            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-          }
-          const dx = CX + Math.sin(s.phase * 0.3) * 40;
-          ctx.save();
-          ctx.translate(dx, surface(dx) - 2);
-          ctx.rotate(Math.sin(s.phase * 0.7) * 0.25);
-          ctx.fillStyle = '#ffd84d'; ctx.strokeStyle = '#e0a800'; ctx.lineWidth = 2;
-          ctx.beginPath();
-          for (let i = 0; i < 10; i++) {
-            const r = i % 2 ? 6 : 14, a = (Math.PI / 5) * i - Math.PI / 2;
-            ctx.lineTo(r * Math.cos(a), r * Math.sin(a));
-          }
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.restore();
-          softBlob(270, 222, 40, 10, 'rgba(255,255,255,.85)', 4);
-          ctx.restore();
-        } else {
-          ctx.fillStyle = vertGrad(FACE.y, FACE.y + FACE.h, col, 0.55);
-          ctx.fill(face);
-          ctx.save(); ctx.clip(face);
-          softBlob(320, FACE.y + FACE.h / 2, 70, 55, 'rgba(90,40,70,.07)', 16);
-          ctx.restore();
-          ctx.fillStyle = col.dark;
-          ctx.font = '800 84px "Segoe UI", system-ui, sans-serif';
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(s.letter, CX, FACE.y + FACE.h / 2 + 4);
-        }
-        ctx.lineWidth = 3; ctx.strokeStyle = rgba(col.dark.startsWith('#') ? col.dark : '#888888', 0.5);
-        ctx.stroke(face);
+        ctx.fill(capPath);
+        ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = col.dark;
+        ctx.stroke(capPath);
+        ctx.fillStyle = vertGrad(FACE.y, FACE.y + FACE.h, col, 0.55);
+        ctx.fill(facePath);
+        ctx.save(); ctx.clip(facePath);
+        softBlob(CX, FACE.y + FACE.h / 2, 70, 55, 'rgba(90,40,70,.07)', 16);
+        ctx.restore();
+        drawIcon(col);
+        ctx.lineWidth = 3; ctx.strokeStyle = rgba(col.dark, 0.5);
+        ctx.stroke(facePath);
         ctx.restore();
       },
     };
@@ -444,8 +767,8 @@
 
   // ---------- Список игрушек ----------
   const TOYS = {
-    keycap:  { label: '⌨️ Клавиша',        color: 'lilac',  toy: keyToy(false), hint: 'Жми мышкой или любой клавишей на клавиатуре!' },
-    clicker: { label: '💧 Водяной кликер', color: 'water',  toy: keyToy(true),  hint: 'Щёлкай, и водичка с блёстками заплещется!' },
+    clicker: { label: '⌨️ Кликер',  color: 'lilac', toy: clickerToy(), hint: 'Щёлкай мышкой или любой клавишей на клавиатуре!' },
+    water:   { label: '💧 Водяной', color: 'water', toy: waterToy(),   hint: 'Мни, и водичка внутри заплещется!' },
     smasher: { label: '💥 Смашер',         color: 'lilac',  toy: smasher,       hint: 'Жми и держи, чтобы расплющить!' },
     taba:    { label: '🍡 Таба',           color: 'pink',   toy: taba,          hint: 'Мни пальцем, води по нему!' },
     paw:     { label: '🐾 Таба-лапка',     color: 'milk',   toy: pawToy(),      hint: 'Жми на розовые подушечки!' },
@@ -454,10 +777,15 @@
   const TOY_COLORS = ['pink', 'coral', 'peach', 'butter', 'lemon', 'mint', 'sky', 'water', 'lilac', 'milk', 'grey', 'choco'];
 
   const saved = JSON.parse(localStorage.getItem('squish-touch') || '{}');
-  let currentToy = TOYS[saved.toy] ? saved.toy : 'keycap';
+  let currentToy = TOYS[saved.toy] ? saved.toy : 'clicker';
   const colors = saved.colors || {};
   const colorOf = (key) => COLORS[colors[key]] || COLORS[TOYS[key].color];
-  const remember = () => localStorage.setItem('squish-touch', JSON.stringify({ toy: currentToy, colors }));
+  const settings = saved.settings || {};
+  for (const [key, t] of Object.entries(TOYS)) if (t.toy.load && settings[key]) t.toy.load(settings[key]);
+  const remember = () => {
+    for (const [key, t] of Object.entries(TOYS)) if (t.toy.settings) settings[key] = t.toy.settings;
+    localStorage.setItem('squish-touch', JSON.stringify({ toy: currentToy, colors, settings }));
+  };
 
   const $ = (id) => document.getElementById(id);
 
@@ -468,7 +796,7 @@
       const b = document.createElement('button');
       b.className = 'toy-btn' + (key === currentToy ? ' selected' : '');
       b.textContent = t.label;
-      b.onclick = () => { TOYS[currentToy].toy.up(); currentToy = key; remember(); drawToyList(); drawColors(); };
+      b.onclick = () => { TOYS[currentToy].toy.up(); currentToy = key; remember(); drawToyList(); drawColors(); drawToyOptions(); };
       box.appendChild(b);
     }
     $('toy-hint').textContent = TOYS[currentToy].hint;
@@ -486,6 +814,44 @@
       b.onclick = () => { colors[currentToy] = key; remember(); drawColors(); };
       box.appendChild(b);
     }
+  }
+
+  // Настройки игрушки (у водяного кликера: форма, что внутри, вода, что плавает).
+  function drawToyOptions() {
+    const box = $('toy-options');
+    box.innerHTML = '';
+    const toy = TOYS[currentToy].toy;
+    if (!toy.options) return;
+    for (const [key, group] of Object.entries(toy.options)) {
+      const row = document.createElement('div');
+      row.className = 'toy-option-row';
+      const title = document.createElement('span');
+      title.className = 'toy-option-title';
+      title.textContent = group.label;
+      const opts = document.createElement('div');
+      opts.className = 'options';
+      for (const [value, item] of Object.entries(group.list)) {
+        const b = document.createElement('button');
+        b.className = 'option small' + (toy.settings[key] === value ? ' selected' : '');
+        if (group.swatch) { b.classList.add('swatch'); b.style.background = item.sw; b.title = item.label; }
+        else b.textContent = item.label;
+        b.onclick = () => { toy.setOption(key, value); remember(); drawToyOptions(); };
+        opts.appendChild(b);
+      }
+      row.append(title, opts);
+      box.appendChild(row);
+    }
+    const rnd = document.createElement('button');
+    rnd.className = 'random-button';
+    rnd.textContent = currentToy === 'water' ? '🎲 Случайный водяной' : '🎲 Случайный кликер';
+    rnd.onclick = () => {
+      const pick = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; };
+      for (const [key, group] of Object.entries(toy.options)) toy.setOption(key, pick(group.list));
+      colors[currentToy] = TOY_COLORS[Math.floor(Math.random() * TOY_COLORS.length)];
+      remember(); drawToyOptions(); drawColors();
+      toy.key({}, true); setTimeout(() => toy.key({}, false), 120);
+    };
+    box.appendChild(rnd);
   }
 
   function drawSound() {
@@ -556,5 +922,6 @@
 
   drawToyList();
   drawColors();
+  drawToyOptions();
   drawSound();
 })();

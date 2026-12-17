@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
   <title>Squish</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <header>
@@ -13,7 +13,7 @@
       <button class="tab active" data-view="workshop">🎨 Мастерская</button>
       <button class="tab" data-view="touch">✋ Потрогай</button>
     </nav>
-    <span class="version">версия 5</span>
+    <span class="version">версия 6</span>
   </header>
 
   <main id="workshop-view">
@@ -81,14 +81,17 @@
       <button id="sound" class="random-button"></button>
     </div>
     <div class="touch-stage">
-      <div id="canvas-wrap" class="canvas-wrap"><canvas id="touch-canvas"></canvas></div>
-      <p id="toy-hint" class="hint"></p>
-      <div id="toy-colors" class="options toy-colors"></div>
+      <div class="stage-main">
+        <div id="canvas-wrap" class="canvas-wrap"><canvas id="touch-canvas"></canvas></div>
+        <p id="toy-hint" class="hint"></p>
+        <div id="toy-colors" class="options toy-colors"></div>
+      </div>
+      <div id="toy-options" class="toy-options"></div>
     </div>
   </section>
 
-  <script src="squish.js?v=5"></script>
-  <script src="app.js?v=5"></script>
-  <script src="touch.js?v=5"></script>
+  <script src="squish.js?v=6"></script>
+  <script src="app.js?v=6"></script>
+  <script src="touch.js?v=6"></script>
 </body>
 </html>

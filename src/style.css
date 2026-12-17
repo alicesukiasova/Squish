@@ -215,3 +215,12 @@ main {
 .canvas-wrap { flex: 1; width: 100%; min-height: 0; display: flex; justify-content: center; align-items: center; }
 #touch-canvas { touch-action: none; cursor: pointer; }
 .toy-colors { justify-content: center; }
+
+.touch-stage { flex-direction: row; gap: 16px; align-items: stretch; }
+.stage-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.toy-options { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 4px; }
+.toy-options:empty { display: none; }
+.toy-option-row { display: flex; flex-direction: column; gap: 6px; }
+.toy-option-title { font-weight: 700; font-size: 15px; }
+.option.small { padding: 4px 10px; font-size: 13px; }
+.option.small.swatch { width: 28px; height: 28px; padding: 0; }
