@@ -6,7 +6,7 @@ let current = { ...DEFAULT_SQUISH, name: '' };
 const $ = (id) => document.getElementById(id);
 
 // Номер версии игры. При каждом обновлении увеличивай его здесь и в version.json.
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 
 // Проверяем, нет ли новой версии на сайте. Если есть, загружаем её сами.
 async function checkForUpdate() {
@@ -41,6 +41,7 @@ function makeOptions(containerId, list, key, swatch) {
   const box = $(containerId);
   box.innerHTML = '';
   for (const [value, item] of Object.entries(list)) {
+    if (item.hidden) continue;
     const btn = document.createElement('button');
     btn.className = 'option' + (current[key] === value ? ' selected' : '');
     if (swatch) {
@@ -165,7 +166,7 @@ function drawAllOptions() {
 
 function randomSquish() {
   const pick = (list) => {
-    const keys = Object.keys(list);
+    const keys = Object.keys(list).filter((k) => !list[k].hidden);
     return keys[Math.floor(Math.random() * keys.length)];
   };
   for (const [, list, key] of OPTION_GROUPS) current[key] = pick(list);
@@ -176,7 +177,18 @@ function randomSquish() {
   squishAnimation($('preview'));
 }
 
+// Вкладки: Мастерская и Потрогай.
+window.currentView = 'workshop';
+function showView(view) {
+  window.currentView = view;
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === view));
+  $('workshop-view').classList.toggle('hidden', view !== 'workshop');
+  $('touch-view').classList.toggle('hidden', view !== 'touch');
+  if (view === 'touch') window.Touch.show(); else window.Touch.hide();
+}
+
 async function start() {
+  document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { t.blur(); showView(t.dataset.view); }));
   const loaded = await window.storage.load();
   data = { version: 1, squishes: [], ...loaded };
 
@@ -188,11 +200,13 @@ async function start() {
 
   // Пробел жмёт сквиш, как клавиша (если не пишешь имя).
   document.addEventListener('keydown', (e) => {
+    if (window.currentView === 'touch') return window.Touch.key(e, true);
     if (e.code !== 'Space' || e.target.tagName === 'INPUT') return;
     e.preventDefault();
     if (!e.repeat) press($('preview'));
   });
   document.addEventListener('keyup', (e) => {
+    if (window.currentView === 'touch') return window.Touch.key(e, false);
     if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); release($('preview')); }
   });
   $('create').onclick = createSquish;
