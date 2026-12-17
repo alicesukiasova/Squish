@@ -337,14 +337,174 @@
     sound: SOUND.squish,
   });
 
-  // Смашер: мягкий купол. Его можно расплющить в лепёшку, а потом он медленно встаёт.
-  const smasher = softToy({
-    baseLabel: 'Купол', pattern: 'glitter',
-    path: new Path2D('M160 400 C 150 255, 240 168, 320 168 C 400 168, 490 255, 480 400 Q 320 418 160 400 Z'),
-    box: { x: 160, y: 168, w: 320, h: 232 },
-    squash: [1.42, 0.5], k: 0.028, damp: 0.88, recover: 2.6, dentR: 75, gloss: 0.4,
-    sound: SOUND.smash,
-  });
+  // Смашер: как водяной, только внутри тяжёлая начинка. Нажмёшь, и она выдавливается наружу.
+  const FILLINGS = {
+    white: { label: 'Белая',     c: ['#ffffff', '#e2dae6'] },
+    milk:  { label: 'Молочная',  c: ['#fff7e8', '#e6d5b8'] },
+    pink:  { label: 'Розовая',   c: ['#ffe0ee', '#f0a6c6'] },
+    blue:  { label: 'Голубая',   c: ['#e0f0ff', '#9cc6f0'] },
+    yolk:  { label: 'Желток',    c: ['#ffe98a', '#f0b43a'] },
+    mint:  { label: 'Мятная',    c: ['#e0faee', '#94dcbc'] },
+    lilac: { label: 'Сиреневая', c: ['#efe4ff', '#bba0ee'] },
+  };
+  for (const v of Object.values(FILLINGS)) v.sw = `radial-gradient(${v.c[0]}, ${v.c[1]})`;
+  const MESHES = {
+    none: { label: 'Без сетки' },
+    mesh: { label: 'С сеткой' },
+  };
+  const SKINS = {
+    clear: { label: 'Прозрачный' },
+    half:  { label: 'Полупрозрачный' },
+  };
+
+  function smasherToy() {
+    const settings = { shape: 'base', filling: 'white', mesh: 'none', skin: 'clear', soft: 'normal' };
+    const BASE_PATH = new Path2D('M160 400 C 150 255, 240 168, 320 168 C 400 168, 490 255, 480 400 Q 320 418 160 400 Z');
+    const BASE_BOX = { x: 160, y: 168, w: 320, h: 232 };
+    const BOX = { x: 180, y: 160, w: 280, h: 240 };
+    let path = BASE_PATH, box = BASE_BOX;
+    const N = 60;
+    const pts = Array.from({ length: N }, () => sp(1));
+    const shift = { x: sp(0), y: sp(0) };
+    const s = { sx: sp(1), sy: sp(1), pressed: false, fx: CX, fy: 300, dents: [], active: null };
+    const toBase = (x, y) => [CX + (x - CX) / s.sx.x, BOTTOM + (y - BOTTOM) / s.sy.x];
+    const center = () => [CX, box.y + box.h * 0.6];
+    const radius = () => Math.min(box.w, box.h) * 0.34;
+    const softK = () => (settings.soft === 'soft' ? 0.6 : settings.soft === 'bouncy' ? 1.8 : 1);
+    const amount = () => (settings.soft === 'soft' ? 1.25 : settings.soft === 'bouncy' ? 0.7 : 1);
+
+    function rebuild() {
+      if (settings.shape === 'base') { path = BASE_PATH; box = BASE_BOX; }
+      else { box = BOX; path = shapeIn(CLICKER_SHAPES[settings.shape].d, BOX); }
+      s.dents.length = 0;
+    }
+
+    function newDent(x, y) {
+      s.active = { x, y, r: 70, depth: 0, held: true };
+      s.dents.push(s.active);
+      if (s.dents.length > 40) s.dents.shift();
+    }
+
+    function blobPath() {
+      const [cx, cy] = center(), R = radius();
+      const mesh = settings.mesh === 'mesh';
+      const P = pts.map((p, i) => {
+        const t = (Math.PI * 2 * i) / N;
+        let r = R * p.x;
+        if (mesh && p.x > 1.03) r *= 1 + 0.09 * Math.max(0, Math.sin(t * 16)) * Math.min(1, (p.x - 1.03) * 4);
+        return [cx + shift.x.x + r * Math.cos(t), cy + shift.y.x + r * Math.sin(t) * 0.88];
+      });
+      const path2 = new Path2D();
+      for (let i = 0; i <= N; i++) {
+        const a = P[i % N], b = P[(i + 1) % N];
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        if (i === 0) path2.moveTo(mx, my); else path2.quadraticCurveTo(a[0], a[1], mx, my);
+      }
+      path2.closePath();
+      return path2;
+    }
+
+    return {
+      settings,
+      options: {
+        shape:   { label: 'Форма',    list: { base: { label: 'Купол' }, ...CLICKER_SHAPES } },
+        filling: { label: 'Начинка',  list: FILLINGS, swatch: true },
+        mesh:    { label: 'Сетка',    list: MESHES },
+        skin:    { label: 'Какой',    list: SKINS },
+        soft:    { label: 'Мягкость', list: SOFTNESS },
+      },
+      setOption(key, value) { settings[key] = value; if (key === 'shape') rebuild(); },
+      load(saved) {
+        for (const [k, g] of Object.entries(this.options)) if (saved[k] in g.list) settings[k] = saved[k];
+        rebuild();
+      },
+      down(x, y) {
+        const [bx, by] = toBase(x, y);
+        if (!inPath(path, bx, by)) return;
+        s.pressed = true; s.fx = bx; s.fy = by;
+        newDent(bx, by);
+        SOUND.smash();
+      },
+      move(x, y) {
+        if (!s.pressed) return;
+        const [bx, by] = toBase(x, y);
+        if (!inPath(path, bx, by)) return;
+        s.fx = bx; s.fy = by;
+        if (!s.active || Math.hypot(bx - s.active.x, by - s.active.y) > 25) {
+          if (s.active) s.active.held = false;
+          newDent(bx, by);
+        }
+      },
+      up() {
+        if (!s.pressed) return;
+        s.pressed = false;
+        if (s.active) s.active.held = false;
+        s.active = null;
+        noise(0.4, 'lowpass', 400, 0.35, 4, 120);
+      },
+      step() {
+        const k = softK(), a = amount();
+        spring(s.sx, s.pressed ? 1 + 0.22 * a : 1, 0.06 * k, 0.88);
+        spring(s.sy, s.pressed ? 1 - 0.3 * a : 1, 0.06 * k, 0.88);
+        // Начинка тяжёлая: двигается медленно и выдавливается в сторону от пальца.
+        const [cx, cy] = center();
+        const ang = Math.atan2(s.fy - cy, s.fx - cx);
+        const out = settings.mesh === 'mesh' ? 1.35 : 1;
+        for (let i = 0; i < N; i++) {
+          const t = (Math.PI * 2 * i) / N, d = Math.cos(t - ang);
+          let target = 1;
+          if (s.pressed) {
+            const floor = Math.max(0, Math.sin(t)); // вниз, в пол, не выдавливается
+            const side = Math.abs(Math.cos(t));      // в стороны выдавливается сильнее
+            target = 1 - 0.4 * a * Math.max(0, d)
+              + (0.35 * Math.max(0, -d) + 0.35 * side) * a * out * (1 - 0.85 * floor);
+          }
+          spring(pts[i], target, 0.03 * k, 0.86);
+        }
+        const R = radius();
+        spring(shift.x, s.pressed ? -Math.cos(ang) * R * 0.22 * a : 0, 0.03 * k, 0.88);
+        spring(shift.y, s.pressed ? Math.min(0, -Math.sin(ang)) * R * 0.15 * a : 0, 0.03 * k, 0.88);
+      },
+      update(dt) { updateDents(s.dents, dt, settings.soft === 'soft' ? 3 : settings.soft === 'bouncy' ? 0.8 : 1.6); },
+      draw(col) {
+        const fc = FILLINGS[settings.filling].c;
+        shadow(box.w * 0.52, s.sx.x);
+        ctx.save();
+        ctx.translate(CX, BOTTOM); ctx.scale(s.sx.x, s.sy.x); ctx.translate(-CX, -BOTTOM);
+        // Кожица сзади
+        ctx.fillStyle = rgba(col.fill, settings.skin === 'half' ? 0.75 : 0.5);
+        ctx.fill(path);
+        // Начинка: рисуем без обрезки, чтобы она могла вылезти наружу
+        const blob = blobPath();
+        const [cx, cy] = center();
+        const g = ctx.createRadialGradient(cx - 20, cy - 30, 10, cx, cy, radius() * 1.4);
+        g.addColorStop(0, fc[0]); g.addColorStop(0.6, fc[0]); g.addColorStop(1, fc[1]);
+        ctx.fillStyle = g;
+        ctx.fill(blob);
+        ctx.lineWidth = 3; ctx.strokeStyle = mix(fc[1], '#8a7a90', 0.35);
+        ctx.stroke(blob);
+        // Кожица спереди
+        ctx.save();
+        ctx.clip(path);
+        ctx.fillStyle = rgba(col.fill, settings.skin === 'half' ? 0.45 : 0.15);
+        ctx.fill(path);
+        if (settings.mesh === 'mesh') {
+          ctx.strokeStyle = rgba(col.dark, 0.6); ctx.lineWidth = 2.5;
+          for (let i = -box.h; i < box.w + box.h; i += 22) {
+            ctx.beginPath(); ctx.moveTo(box.x + i, box.y - 10); ctx.lineTo(box.x + i - box.h - 20, box.y + box.h + 10); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(box.x + i, box.y - 10); ctx.lineTo(box.x + i + box.h + 20, box.y + box.h + 10); ctx.stroke();
+          }
+        }
+        drawDents(s.dents, 0.35, col.dark);
+        softBlob(box.x + box.w * 0.32, box.y + box.h * 0.17, box.w * 0.2, box.h * 0.07, 'rgba(255,255,255,.9)', 6);
+        ctx.restore();
+        ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = col.dark;
+        ctx.stroke(path);
+        ctx.restore();
+      },
+    };
+  }
+  const smasher = smasherToy();
 
   // ---------- Таба-лапка: у каждой подушечки свой «пум» ----------
   const PAW_TYPES = {
@@ -477,7 +637,14 @@
   }
 
   // ---------- Водяной: мягкий прозрачный сквиш с водичкой. Собери свой! ----------
+  const WATER_CLEAR = {
+    clear: { label: 'Прозрачный' },
+    half:  { label: 'Полупрозрачный' },
+    solid: { label: 'Непрозрачный' },
+  };
+
   const INSIDES = {
+    none:     { label: 'Ничего' },
     glitter:  { label: 'Блёстки' },
     stars:    { label: 'Звёздочки' },
     hearts:   { label: 'Сердечки' },
@@ -562,15 +729,15 @@
   }
 
   function waterToy() {
-    const settings = { shape: 'square', inside: 'glitter', water: 'blue', floater: 'star' };
-    const s = { sx: sp(1), sy: sp(1), pressed: false, wave: sp(0), phase: 0, items: [], fish: [], dents: [], active: null };
+    const settings = { shape: 'square', inside: 'glitter', water: 'blue', floater: 'star', clear: 'clear' };
+    const s = { sx: sp(1), sy: sp(1), skew: sp(0), lastX: 0, pressed: false, wave: sp(0), phase: 0, items: [], fish: [], dents: [], active: null };
     const CAP = { x: 196, y: 150, w: 248, h: 240 };
     const FACE = { x: 208, y: 162, w: 224, h: 216 };
     const BASE = CAP.y + CAP.h;
     const toBase = (x, y) => [CX + (x - CX) / s.sx.x, BASE + (y - BASE) / s.sy.x];
     let capPath, facePath;
-    const level = () => FACE.y + FACE.h * 0.22;
-    const surface = (x) => level() + Math.sin(x * 0.05 + s.phase) * (1.5 + s.wave.x);
+    const level = () => FACE.y + FACE.h * 0.05; // водяной полный воды
+    const surface = (x) => level() + Math.sin(x * 0.05 + s.phase) * (1 + s.wave.x * 0.5);
     const insideFace = (x, y) => inPath(facePath, x, y);
 
     function shapePath(box) {
@@ -592,7 +759,7 @@
       capPath = shapePath(CAP);
       facePath = shapePath(FACE);
       const kind = settings.inside;
-      const count = { glitter: 45, stars: 14, hearts: 14, pearls: 12, confetti: 30, shells: 9, bubbles: 22, fruit: 8, fish: 0 }[kind];
+      const count = { none: 0, glitter: 45, stars: 14, hearts: 14, pearls: 12, confetti: 30, shells: 9, bubbles: 22, fruit: 8, fish: 0 }[kind];
       s.items = Array.from({ length: count }, (_, i) => {
         const [x, y] = randomSpot();
         return { x, y, vx: 0, vy: 0, rot: Math.random() * 6, vr: 0, i,
@@ -613,6 +780,8 @@
       s.pressed = true;
       s.active = { x: bx, y: by, r: 60, depth: 0, held: true };
       s.dents.push(s.active);
+      s.lastX = bx;
+      s.skew.v += (CX - bx) * 0.0007;
       SOUND.squish();
       SOUND.slosh();
       s.wave.v += 5;
@@ -625,6 +794,9 @@
       if (s.active) s.active.held = false;
       s.active = null;
       s.wave.v -= 3;
+      s.sy.v += 0.05;
+      s.skew.v += (Math.random() - 0.5) * 0.04;
+      tone(260, 180, 0.12, 0.15);
       SOUND.slosh();
     }
 
@@ -677,6 +849,7 @@
       options: {
         shape:   { label: 'Форма',   list: CLICKER_SHAPES },
         inside:  { label: 'Внутри',  list: INSIDES },
+        clear:   { label: 'Какой',   list: WATER_CLEAR },
         water:   { label: 'Вода',    list: WATERS, swatch: true },
         floater: { label: 'Сверху плавает', list: FLOATERS },
       },
@@ -689,6 +862,8 @@
       move(x, y) {
         if (!s.pressed) return;
         const [bx, by] = toBase(x, y);
+        s.skew.v += (bx - s.lastX) * 0.0012;
+        s.lastX = bx;
         if (s.active && Math.hypot(bx - s.active.x, by - s.active.y) > 20) {
           s.wave.v += (Math.random() - 0.5) * 3;
           for (const p of s.items) p.vx += (bx - s.active.x) * 0.02;
@@ -700,8 +875,11 @@
       up: release,
       key(e, isDown) { if (isDown) press(); else release(); },
       step() {
-        spring(s.sx, s.pressed ? 1.13 : 1, 0.12, 0.8);
-        spring(s.sy, s.pressed ? 0.84 : 1, 0.12, 0.8);
+        // Как вода: долго дрожит и колышется, как желе.
+        spring(s.sx, s.pressed ? 1.14 : 1, 0.09, 0.9);
+        spring(s.sy, s.pressed ? 0.83 : 1, 0.09, 0.9);
+        spring(s.skew, 0, 0.07, 0.93);
+        s.wave.v += s.skew.v * 2;
         spring(s.wave, 0, 0.05, 0.95);
         s.phase += 0.1;
         const w = WEIGHT[settings.inside] || 0.02;
@@ -732,7 +910,22 @@
       draw(col) {
         shadow(150, s.sx.x);
         ctx.save();
-        ctx.translate(CX, BASE); ctx.scale(s.sx.x, s.sy.x); ctx.translate(-CX, -BASE);
+        ctx.translate(CX, BASE); ctx.transform(1, 0, s.skew.x, 1, 0, 0); ctx.scale(s.sx.x, s.sy.x); ctx.translate(-CX, -BASE);
+        if (settings.clear === 'solid') {
+          // Непрозрачный: просто мягкий водяной без окошка.
+          ctx.fillStyle = vertGrad(CAP.y, CAP.y + CAP.h, col, 0.45);
+          ctx.fill(capPath);
+          ctx.save(); ctx.clip(capPath);
+          softBlob(CX, CAP.y + CAP.h, CAP.w * 0.6, 40, rgba(col.dark, 0.22), 14);
+          drawDents(s.dents, 0.45, col.dark);
+          softBlob(CAP.x + CAP.w * 0.32, CAP.y + CAP.h * 0.16, 46, 14, 'rgba(255,255,255,.9)', 6);
+          softBlob(CAP.x + CAP.w * 0.78, CAP.y + CAP.h * 0.7, 12, 26, 'rgba(255,255,255,.5)', 6);
+          ctx.restore();
+          ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = col.dark;
+          ctx.stroke(capPath);
+          ctx.restore();
+          return;
+        }
         ctx.fillStyle = rgba(col.fill, 0.55);
         ctx.fill(capPath);
         ctx.fillStyle = 'rgba(255,255,255,.45)';
@@ -757,6 +950,7 @@
           const fx = CX + Math.sin(s.phase * 0.3) * 40;
           drawFloater(settings.floater, fx, surface(fx), Math.sin(s.phase * 0.7) * 0.2);
         }
+        if (settings.clear === 'half') { ctx.fillStyle = rgba(col.fill, 0.6); ctx.fill(facePath); }
         drawDents(s.dents, 0.35, col.dark);
         softBlob(FACE.x + FACE.w * 0.3, FACE.y + FACE.h * 0.14, 40, 12, 'rgba(255,255,255,.9)', 5);
         softBlob(FACE.x + FACE.w * 0.75, FACE.y + FACE.h * 0.8, 14, 22, 'rgba(255,255,255,.5)', 6);
@@ -907,7 +1101,7 @@
   const TOYS = {
     clicker: { label: '⌨️ Кликер',  color: 'lilac', toy: clickerToy(), hint: 'Щёлкай мышкой или любой клавишей на клавиатуре!' },
     water:   { label: '💧 Водяной', color: 'water', toy: waterToy(),   hint: 'Мни, и водичка внутри заплещется!' },
-    smasher: { label: '💥 Смашер',         color: 'lilac',  toy: smasher,       hint: 'Жми и держи, чтобы расплющить!' },
+    smasher: { label: '💥 Смашер',         color: 'lilac',  toy: smasher,       hint: 'Жми и держи: начинка внутри выдавливается!' },
     taba:    { label: '🍡 Таба',           color: 'pink',   toy: taba,          hint: 'Мни пальцем, води по нему!' },
     paw:     { label: '🐾 Таба-лапка',     color: 'milk',   toy: pawToy(),      hint: 'Жми на подушечки!' },
     butter:  { label: '🧈 Масло',          color: 'butter', toy: butter,        hint: 'Продави поглубже и смотри, как оно медленно-медленно поднимается.' },
