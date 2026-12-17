@@ -26,7 +26,7 @@ function makeOptions(containerId, list, key, swatch) {
     btn.className = 'option' + (current[key] === value ? ' selected' : '');
     if (swatch) {
       btn.classList.add('swatch');
-      btn.style.background = item.fill;
+      btn.style.background = item.stops ? `linear-gradient(135deg, ${item.stops.join(', ')})` : item.fill;
       btn.title = item.label;
     } else {
       btn.textContent = item.label;
@@ -110,22 +110,45 @@ async function createSquish() {
   squishAnimation($('preview'));
 }
 
+const OPTION_GROUPS = [
+  ['shapes', SHAPES, 'shape'],
+  ['colors', COLORS, 'color', true],
+  ['eyes', EYES, 'eyes'],
+  ['mouths', MOUTHS, 'mouth'],
+  ['patterns', PATTERNS, 'pattern'],
+  ['accessories', ACCESSORIES, 'accessory'],
+];
+
+function drawAllOptions() {
+  for (const [id, list, key, swatch] of OPTION_GROUPS) makeOptions(id, list, key, swatch);
+  $('cheeks').checked = current.cheeks;
+  $('sparkles').checked = current.sparkles;
+}
+
+function randomSquish() {
+  const pick = (list) => {
+    const keys = Object.keys(list);
+    return keys[Math.floor(Math.random() * keys.length)];
+  };
+  for (const [, list, key] of OPTION_GROUPS) current[key] = pick(list);
+  current.cheeks = Math.random() < 0.7;
+  current.sparkles = Math.random() < 0.4;
+  drawAllOptions();
+  drawPreview();
+  squishAnimation($('preview'));
+}
+
 async function start() {
   const loaded = await window.storage.load();
   data = { version: 1, squishes: [], ...loaded };
 
-  makeOptions('shapes', SHAPES, 'shape');
-  makeOptions('colors', COLORS, 'color', true);
-  makeOptions('eyes', EYES, 'eyes');
-  makeOptions('mouths', MOUTHS, 'mouth');
-
-  $('cheeks').checked = current.cheeks;
-  $('sparkles').checked = current.sparkles;
+  drawAllOptions();
   $('cheeks').onchange = (e) => { current.cheeks = e.target.checked; drawPreview(); };
   $('sparkles').onchange = (e) => { current.sparkles = e.target.checked; drawPreview(); };
 
   $('preview').onclick = () => squishAnimation($('preview'));
   $('create').onclick = createSquish;
+  $('random').onclick = randomSquish;
   $('name').onkeydown = (e) => { if (e.key === 'Enter') createSquish(); };
 
   drawPreview();
