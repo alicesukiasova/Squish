@@ -46,6 +46,25 @@ function squishAnimation(el) {
   el.classList.add('squished');
 }
 
+// Сквиш как кликер: пока держишь, он сплющен; отпустишь, и он пружинит обратно.
+function press(el) {
+  el.classList.remove('squished', 'bounce');
+  el.classList.add('pressed');
+}
+
+function release(el) {
+  if (!el.classList.contains('pressed')) return;
+  el.classList.remove('pressed');
+  void el.offsetWidth; // перезапуск анимации
+  el.classList.add('bounce');
+}
+
+function makePressable(el) {
+  el.onpointerdown = (e) => { e.preventDefault(); press(el); };
+  el.onpointerup = () => release(el);
+  el.onpointerleave = () => release(el);
+}
+
 function drawPreview() {
   $('preview').innerHTML = squishSvg(current);
 }
@@ -65,7 +84,7 @@ function drawGallery() {
     const pic = document.createElement('div');
     pic.className = 'squish-holder small';
     pic.innerHTML = squishSvg(s);
-    pic.onclick = () => squishAnimation(pic);
+    makePressable(pic);
 
     const name = document.createElement('div');
     name.className = 'card-name';
@@ -146,7 +165,17 @@ async function start() {
   $('cheeks').onchange = (e) => { current.cheeks = e.target.checked; drawPreview(); };
   $('sparkles').onchange = (e) => { current.sparkles = e.target.checked; drawPreview(); };
 
-  $('preview').onclick = () => squishAnimation($('preview'));
+  makePressable($('preview'));
+
+  // Пробел жмёт сквиш, как клавиша (если не пишешь имя).
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.target.tagName === 'INPUT') return;
+    e.preventDefault();
+    if (!e.repeat) press($('preview'));
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); release($('preview')); }
+  });
   $('create').onclick = createSquish;
   $('random').onclick = randomSquish;
   $('name').onkeydown = (e) => { if (e.key === 'Enter') createSquish(); };

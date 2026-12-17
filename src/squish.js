@@ -36,7 +36,44 @@ const SHAPES = {
                   d="M100 58 L80 40 L90 62 L62 56 L84 70 L100 64 L116 70 L138 56 L110 62 L120 40 Z"/>` },
   ghost:      { label: 'Привидение', top: 36,
                 parts: ['<path d="M30 180 L30 100 C 30 52, 62 34, 100 34 C 138 34, 170 52, 170 100 L170 180 Q 156 166, 142 180 Q 128 166, 114 180 Q 100 166, 86 180 Q 72 166, 58 180 Q 44 166, 30 180 Z"/>'] },
+  keycap:     { label: 'Клавиша',   top: 46,
+                parts: ['<rect x="22" y="40" width="156" height="140" rx="26"/>'],
+                details: (c) => keycapTop(c) },
+  clicker:    { label: 'Водяной кликер', top: 46,
+                parts: ['<rect x="22" y="40" width="156" height="140" rx="26"/>'],
+                details: (c) => keycapTop(c) + waterInside() },
+  smasher:    { label: 'Смашер',    top: 44,
+                parts: ['<path d="M24 172 C 16 92, 58 42, 100 42 C 142 42, 184 92, 176 172 Q 100 188, 24 172 Z"/>'],
+                details: (c) => `<path d="M30 160 Q 100 176 170 160" fill="none" stroke="${c.dark}" stroke-width="3" opacity=".4" stroke-linecap="round"/>` },
+  taba:       { label: 'Таба',      top: 40,
+                parts: ['<rect x="20" y="36" width="160" height="146" rx="44"/>'],
+                details: (c) => `<rect x="34" y="150" width="132" height="20" rx="10" fill="${c.dark}" opacity=".15"/>` },
+  paw:        { label: 'Таба-лапка', top: 46,
+                parts: ['<circle cx="42" cy="82" r="22"/>', '<circle cx="78" cy="56" r="23"/>',
+                        '<circle cx="122" cy="56" r="23"/>', '<circle cx="158" cy="82" r="22"/>',
+                        '<ellipse cx="100" cy="134" rx="68" ry="52"/>'],
+                details: () => `<g fill="#ff9fc0" opacity=".75"><ellipse cx="42" cy="80" rx="11" ry="12"/><ellipse cx="78" cy="53" rx="12" ry="13"/>
+                                <ellipse cx="122" cy="53" rx="12" ry="13"/><ellipse cx="158" cy="80" rx="11" ry="12"/></g>` },
+  butter:     { label: 'Масло',     top: 62,
+                parts: ['<rect x="20" y="60" width="160" height="118" rx="16"/>'],
+                details: (c) => `<rect x="20" y="60" width="160" height="30" rx="16" fill="#fff" opacity=".4"/>
+                  <path d="M20 88 L180 88" stroke="${c.dark}" stroke-width="3" opacity=".5"/>
+                  <path d="M150 88 L150 104 Q 150 112 156 112 Q 162 112 162 104 L162 88 Z" fill="#fff" opacity=".45"/>` },
 };
+
+// Верхушка клавиши (как у кнопки на клавиатуре).
+function keycapTop(c) {
+  return `<rect x="38" y="46" width="124" height="112" rx="20" fill="#fff" opacity=".3" stroke="${c.dark}" stroke-width="3" stroke-opacity=".5"/>
+          <path d="M22 160 L38 150 M178 160 L162 150" stroke="${c.dark}" stroke-width="3" opacity=".4"/>`;
+}
+
+// Водичка с пузырьками и блёстками внутри кликера.
+function waterInside() {
+  return `<path d="M38 112 Q 58 102 80 112 T 120 112 T 162 112 L162 138 Q 162 158 142 158 L58 158 Q 38 158 38 138 Z" fill="#6cc6ff" opacity=".45"/>
+          <g fill="#fff" opacity=".85"><circle cx="58" cy="140" r="4"/><circle cx="70" cy="128" r="2.5"/>
+            <circle cx="146" cy="134" r="5"/><circle cx="134" cy="146" r="2.5"/><circle cx="152" cy="120" r="2"/></g>
+          <g fill="#ffd84d"><circle cx="90" cy="150" r="2"/><circle cx="114" cy="146" r="2"/><circle cx="124" cy="154" r="1.6"/><circle cx="50" cy="124" r="1.6"/></g>`;
+}
 
 const COLORS = {
   pink:    { label: 'Розовый',      fill: '#ffb3d1', dark: '#e57fa8' },
@@ -52,6 +89,8 @@ const COLORS = {
   milk:    { label: 'Молочный',     fill: '#fffaf0', dark: '#d9cbb5' },
   choco:   { label: 'Шоколад',      fill: '#c9a080', dark: '#8f6247' },
   grey:    { label: 'Серенький',    fill: '#dcdce6', dark: '#a3a3b8' },
+  butter:  { label: 'Масло',        fill: '#ffe38a', dark: '#dcae3c' },
+  water:   { label: 'Прозрачный',   fill: '#e3f6ff', dark: '#93cbe8' },
   rainbow: { label: 'Радуга',       dark: '#c58fd8', stops: ['#ffb3b3', '#ffd9a0', '#fff3a0', '#b8f0c0', '#b5d8ff', '#d9c2ff'] },
   candy:   { label: 'Сахарная вата', dark: '#b39ae0', stops: ['#ffc2e0', '#c2e0ff'] },
   sunset:  { label: 'Закат',        dark: '#e58a8a', stops: ['#ffe08a', '#ffb08a', '#ff9ec4'] },

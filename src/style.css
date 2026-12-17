@@ -63,6 +63,15 @@ main {
 .squish-holder.small { width: 110px; height: 110px; }
 .squish-holder svg { width: 100%; height: 100%; display: block; }
 .squished { animation: squish .55s ease; }
+.pressed { transform: scale(1.28, .62); transition: transform .08s ease-out; }
+.bounce { animation: bounce .6s ease; }
+@keyframes bounce {
+  0%   { transform: scale(1.28, .62); }
+  30%  { transform: scale(.88, 1.15); }
+  55%  { transform: scale(1.07, .94); }
+  80%  { transform: scale(.98, 1.02); }
+  100% { transform: scale(1, 1); }
+}
 @keyframes squish {
   0%   { transform: scale(1, 1); }
   25%  { transform: scale(1.25, .7); }
